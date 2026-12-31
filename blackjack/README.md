@@ -1,0 +1,17 @@
+# Last Bear Standing
+
+Survival blackjack for a party: up to four guests play each other from their phones, a projector shows the table. Bots fill empty seats.
+
+- `/screen` is the projector view. It opens a table and shows the QR code. Guests scan it and enter a nickname.
+- Everyone starts with 5 gold. Each round: pay in, get one secret and one open card, hit or stand in turn, bet after each lap. Closest to 21 takes the pot. No gold means K.O.; the last one standing wins the belt.
+- Entry is 1 gold, then 2 from round 4 and 3 from round 7. After round 10 the most gold wins.
+
+The rules live in `server/engine.mjs`, the API in `server/api.mjs`. The server never sends a face-down card to anyone but its owner.
+
+```bash
+npm install
+npm test
+node dev.mjs 8130
+```
+
+It runs on Netlify: `public/` is the site, `netlify/functions/bj.mjs` the API, and Netlify Blobs hold the tables.

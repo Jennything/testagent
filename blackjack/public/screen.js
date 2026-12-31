@@ -1,0 +1,95 @@
+import { room } from './art.js';
+import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, state, shown, RULES, Table, awake } from './common.js';
+
+const app = $('app'); let table, link, view, lost = '', rules = false, qrArt;
+function makeQr() {
+  const q = qrcode(0, 'M'); q.addData(link); q.make();
+  const n = q.getModuleCount(), c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = c.height = n + 6; g.fillStyle = '#fff'; g.fillRect(0, 0, n + 6, n + 6); g.fillStyle = '#14161f';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect(x + 3, y + 3, 1, 1);
+  qrArt = c.toDataURL();
+}
+const qr = () => el('img', { class: 'qr', src: qrArt, alt: `QR code for ${link}` });
+const bar = (ko, en) => el('div', { class: 'bar', role: 'status' }, lost ? lost : [el('em', {}, ko), el('span', {}, en)]);
+const joinBox = v => el('div', { class: 'join' }, el('p', {}, v.queue.length ? ['다음 게임 \u00b7 Next', el('br'), v.queue.slice(0, 3).join(', ') + (v.queue.length > 3 ? ` +${v.queue.length - 3}` : '')] : ['다음 게임 참가', el('br'), 'Join next game']), qr());
+
+function lobby(v) {
+  if (rules && !v.startAt) return [el('h1', { class: 'title' }, 'HOW TO PLAY ', el('span', { class: 'ko' }, '게임 방법')),
+    el('div', { class: 'steps' }, RULES.map(([pic, t, ko, en], i) => el('div', {}, el('div', { class: 'pic' }, pic()), px(`${i + 1} ${t}`), el('b', {}, ko), el('p', {}, en)))),
+    bar('휴대폰으로 스캔하면 바로 참가', 'The QR code is coming right back')];
+  const names = v.queue.slice(0, 4), extra = v.queue.length - 4;
+  return [el('h1', { class: 'title' }, 'LAST BEAR STANDING'),
+    el('section', { class: 'scan box' }, qr(), '스캔해서 참가 ', el('br'), 'Scan to play', el('small', {}, `CODE ${v.code}`)),
+    el('section', { class: 'side' },
+      el('h2', {}, v.startAt ? ['STARTING IN ', el('b', { 'data-count': v.startAt })] : ['PLAYERS', el('span', {}, '참가자')]),
+      el('div', { class: 'seats' }, [0, 1, 2, 3].map(i => el('div', { class: names[i] ? '' : 'open' }, bear(i, true), el('span', {}, names[i] || '빈자리 Open')))),
+      champion(v), el('h2', {}, 'LEADERBOARD', el('span', {}, '우승 W \u00b7 KO')), board(v.board, v.champ ? 6 : 8)),
+    extra > 0 ? bar(`다음 게임 대기 ${extra}명`, `${extra} waiting for the next game`) : names.length && !v.startAt ? bar('휴대폰에서 START를 누르세요', 'Press START on your phone. Bots fill empty seats.') : bar(v.say.ko, v.say.en)];
+}
+// Long names shrink to stay on one line, below the QR code.
+const wide = s => [...s].reduce((n, c) => n + (c > '\u00ff' ? 1.1 : 1), 0);
+const ko = (by, out) => { const t = `${by} K.O. ${out}`; return el('div', { class: 'px ko-text', style: `font-size:${Math.min(3.6, 88 / wide(t)).toFixed(2)}rem` }, t); };
+function game(v) {
+  const reveal = v.phase === 'reveal';
+  const by = v.seats.filter(p => p.win).map(p => p.name).join(' & ');
+  return [
+    el('div', { class: 'meta' }, px(`ROUND ${v.round}`), el('p', {}, `기본 골드바 ${v.ante}개 \u00b7 Entry ${v.ante} gold`)), joinBox(v),
+    el('div', { class: 'pot' }, reveal && v.ko.length ? ko(by, v.ko.join(', '))
+      : [px(reveal ? 'WINNER TAKES ALL' : v.phase === 'bet' ? 'PLACE YOUR BETS' : 'POT'), el('div', { class: 'px' }, icon('gold'), 'x' + (reveal ? v.pot + v.seats.reduce((n, p) => n + p.win, 0) : v.pot))]),
+    el('div', { class: 'row4' }, v.seats.map((p, i) => {
+      const st = state(v, i), won = reveal && p.win;
+      return el('section', { class: `pl${v.turn === i ? ' on' : ''}${won ? ' won' : ''}${p.out || p.bust || p.fold ? ' off' : ''}` },
+        el('div', { class: 'who' }, bear(i, true), el('div', {}, el('strong', {}, el('span', {}, p.name)), el('div', { class: 'own' }, p.gold ? bars(p.gold) : '\u00a0', isChamp(v, p) && icon('belt')))),
+        cards(p.cards, `${v.round}s${i}`),
+        el('div', { class: 'foot' }, px(shown(p)), st && el('span', { class: 'chip ' + st[1] }, st[0])),
+        v.turn === i && !p.bot && !p.away && el('div', { class: 'time' }, el('i', { 'data-at': v.deadline, 'data-total': 15000 })));
+    })), bar(v.say.ko, v.say.en)];
+}
+function over(v) {
+  const rank = v.seats.map((p, i) => ({ ...p, i })).sort((a, b) => (b.i === v.winner) - (a.i === v.winner) || b.gold - a.gold || b.kos - a.kos);
+  return [el('h1', { class: 'title' }, 'CHAMPION: ' + rank[0].name.toUpperCase()),
+    el('section', { class: 'final box' }, el('ol', {}, rank.map(p => el('li', {}, bear(p.i, true), el('span', { class: 'n' }, p.name), p.kos ? px(p.kos + 'KO') : null, p.gold ? bars(p.gold) : el('span', { class: 'chip bad' }, 'K.O.'))))),
+    el('section', { class: 'after' }, champion(v), el('h2', {}, 'LEADERBOARD', el('span', {}, '우승 W \u00b7 KO')), board(v.board, 4), joinBox(v)), bar(v.say.ko, v.say.en)];
+}
+function render(v) { view = v; app.replaceChildren(...(v.phase === 'lobby' ? lobby : v.phase === 'over' ? over : game)(v)); tick(); }
+function tick() {
+  if (!table) return;
+  for (const i of document.querySelectorAll('[data-at]')) i.style.width = Math.min(100, table.left(+i.dataset.at) / +i.dataset.total * 100) + '%';
+  for (const i of document.querySelectorAll('[data-count]')) i.textContent = Math.ceil(table.left(+i.dataset.count) / 1000);
+}
+setInterval(tick, 100);
+// While nobody has sat down, the lobby takes turns with the rules: 14 s QR, 12 s rules.
+setInterval(() => { const r = view?.phase === 'lobby' && !view.queue.length && Date.now() / 1000 % 26 > 14; if (r !== rules) { rules = r; if (view?.phase === 'lobby') render(view); } }, 500);
+
+const c = $('room'), g = c.getContext('2d'); let drawn = 0;
+function draw(now) {
+  requestAnimationFrame(draw);
+  if (now - drawn < 100) return; drawn = now;
+  const s = Math.max(2, Math.round(Math.min(innerWidth / 320, innerHeight / 180))), w = Math.ceil(innerWidth / s), h = Math.ceil(innerHeight / s);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  room(g, w, h, now / 1000, view && !['lobby', 'over'].includes(view.phase) ? [[w >> 1, Math.round(h * .11), 11, 1]] : [[Math.round(w * .054), Math.round(h * .133), 10, 1], [Math.round(w * .946), Math.round(h * .117), 8, -1]]);
+}
+
+async function open(fresh) {
+  let code = fresh ? '' : (new URLSearchParams(location.search).get('t') || localStorage.getItem('blackjack-table') || '').toUpperCase();
+  if (code && (await fetch('/api?t=' + code)).status === 404) code = '';
+  if (!code) {
+    const r = await fetch('/api', { method: 'POST', body: JSON.stringify({ op: 'create' }) }), j = await r.json();
+    if (!r.ok) throw new Error(j.error); code = j.code;
+  }
+  localStorage.setItem('blackjack-table', code); history.replaceState(null, '', '/screen?t=' + code);
+  link = `${location.origin}/?t=${code}`; makeQr();
+  table?.stop();
+  table = new Table(code, '', render, why => {
+    if (why === 'gone') return open(true);
+    lost = why ? '다시 연결 중 \u00b7 Reconnecting...' : ''; if (view) render(view);
+  });
+  table.run(800, 1500); awake();
+}
+$('new').onclick = () => { if (confirm('새 테이블을 열까요? 리더보드와 벨트가 초기화되고, 게스트는 새 QR을 스캔해야 합니다.\nOpen a new table? The leaderboard and belt start over.')) open(true).catch(fail); };
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+let mouse; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouse); mouse = setTimeout(() => document.body.classList.remove('mouse'), 2500); });
+function fail() { app.replaceChildren(bar('연결할 수 없습니다. 다시 시도 중', 'Could not reach the table. Retrying...')); setTimeout(() => open().catch(fail), 3000); }
+
+await fonts; requestAnimationFrame(draw);
+open().catch(fail);

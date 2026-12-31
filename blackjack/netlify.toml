@@ -1,0 +1,9 @@
+[build]
+  publish = "public"
+  command = ""
+[functions]
+  directory = "netlify/functions"
+[[redirects]]
+  from = "/screen"
+  to = "/screen.html"
+  status = 200

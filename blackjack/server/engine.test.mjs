@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomInt } from 'node:crypto';
+import * as G from './engine.mjs';
+import { handle } from './api.mjs';
+
+const zero = () => 0;
+function game(n = 4) { const s = G.newTable('ABCDE'); for (let i = 0; i < n; i++) G.join(s, 'id' + i, 'P' + i); G.start(s, 'id0', 0); G.advance(s, 8000, zero); return s; }
+// Sets the hands and lets seat 0 act first.
+function hands(s, ...h) { s.seats.forEach((p, i) => p.cards = h[i]); s.first = 0; G.advance(s, s.deadline, zero); return s; }
+const go = (s, ...ops) => { for (const op of ops) { const i = s.todo[0]; G.act(s, 'id' + i, op, 9000); } };
+const gold = s => s.seats.reduce((n, p) => n + p.gold, 0) + s.pot;
+
+test('hand totals', () => { for (const [c, n] of [[['AS', 'KH'], 21], [['AS', 'AH'], 12], [['10S', '6H', 'AC'], 17], [['KS', 'QH', '2C'], 22]]) assert.equal(G.total(c), n); });
+test('bots fill empty seats; a fifth guest waits', () => {
+  assert.deepEqual([1, 2, 4].map(n => game(n).seats.filter(p => p.bot).length), [3, 2, 0]);
+  const s = game(5); assert.equal(s.queue[0].name, 'P4'); assert.equal(s.pot, 4); assert.ok(s.seats.every(p => p.gold === 4 && p.cards.length === 2));
+});
+test('lap, then betting, then showdown: closest to 21 takes all', () => {
+  const s = hands(game(), ['KS', '9S'], ['KH', 'QH'], ['KD', '8D'], ['KC', '7C']);
+  go(s, 'stand', 'stand', 'stand', 'stand'); assert.equal(s.phase, 'bet');
+  go(s, 'raise', 'call', 'fold', 'raise'); assert.equal(s.bet, 2); assert.deepEqual(s.todo, [0, 1], 'folded seat is skipped');
+  assert.throws(() => go(s, 'raise'), /cannot/); assert.throws(() => go(s, 'check'), /cannot/);
+  go(s, 'call', 'call'); assert.equal(s.phase, 'reveal'); assert.equal(s.seats[1].win, 10); assert.equal(s.seats[1].gold, 12); assert.equal(gold(s), 20);
+});
+test('ties split and an odd bar rides on; last one in wins unseen', () => {
+  let s = hands(game(), ['KS', '9S'], ['KH', '9H'], ['KD', '9D'], ['KC', '7C']); go(s, 'stand', 'stand', 'stand', 'stand', 'check', 'check', 'check', 'check');
+  assert.deepEqual(s.seats.map(p => p.win), [1, 1, 1, 0]); assert.equal(s.pot, 1); assert.equal(gold(s), 20);
+  s = hands(game(), ['KS', '9S'], ['KH', '9H'], ['KD', '9D'], ['KC', '7C']); go(s, 'stand', 'stand', 'stand', 'stand', 'raise', 'fold', 'fold', 'fold');
+  assert.equal(s.phase, 'reveal'); assert.equal(G.view(s, '', 0).seats[0].cards[0], '?'); assert.equal(s.seats[0].gold, 8);
+});
+test('over 21 is out at once and face up; hitting continues lap by lap', () => {
+  const s = hands(game(), ['KS', '6S'], ['5H', '2H'], ['KD', '8D'], ['KC', '7C']); s.deck.push('3C', 'KH');
+  go(s, 'hit'); assert.ok(s.seats[0].bust); assert.equal(G.view(s, 'id1', 0).seats[0].cards[0], 'KS');
+  go(s, 'hit', 'stand', 'stand'); assert.equal(s.phase, 'bet'); go(s, 'check', 'check', 'check'); assert.equal(s.phase, 'turn'); assert.deepEqual(s.todo, [1]);
+});
+test('raises are capped by the poorest player; running out is a K.O.', () => {
+  const s = game(); s.seats[0].gold = 0; s.seats[1].gold = 1; hands(s, ['KS', '5S'], ['KH', '5H'], ['KD', 'QD'], ['KC', '7C']);
+  go(s, 'stand', 'stand', 'stand', 'stand'); assert.equal(s.phase, 'reveal', 'nobody can bet, so straight to showdown');
+  assert.deepEqual(s.ko, ['P0']); assert.equal(s.seats[2].kos, 1); G.join(s, 'id0', 'P0'); assert.equal(s.queue.length, 1, 'a knocked-out guest can queue again');
+});
+test('belt: won, defended, lost', () => {
+  const s = game(); const win = i => { s.phase = 'reveal'; s.seats.forEach((p, j) => p.out = j !== i); G.advance(s, s.deadline = 1, zero); };
+  win(0); assert.deepEqual(s.champ, { name: 'P0', bot: false, streak: 0 }); win(0); assert.equal(s.champ.streak, 1); win(1); assert.deepEqual(s.champ, { name: 'P1', bot: false, streak: 0 });
+  assert.deepEqual(s.board.map(b => [b.name, b.wins]).slice(0, 2), [['P0', 2], ['P1', 1]]);
+});
+test('face-down cards, deck and ids never leave the server', () => {
+  const s = hands(game(), ['KS', '9S'], ['QH', '9H'], ['JD', '9D'], ['10C', '7C']);
+  for (const id of ['', 'id1', 'nope']) {
+    const v = G.view(s, id, 0), t = JSON.stringify(v);
+    assert.ok(!t.includes('deck') && !/id\d/.test(t)); v.seats.forEach((p, i) => { const own = id === 'id' + i; assert.equal(p.cards[0] === '?', !own); assert.equal(p.sum, i === 3 ? 7 : 9); assert.equal('mine' in p, own); });
+  }
+});
+test('illegal input is refused', () => {
+  const s = hands(game(), ['KS', '9S'], ['QH', '9H'], ['JD', '9D'], ['10C', '7C']);
+  for (const [id, op] of [['id1', 'hit'], ['', 'hit'], ['id0', 'raise'], ['id0', 'constructor']]) assert.throws(() => G.act(s, id, op, 0));
+  const q = G.newTable('X'); G.join(q, 'a', '  Jen\n '); assert.equal(q.queue[0].name, 'Jen'); for (const n of ['jen', ' ', 'mochi']) assert.throws(() => G.join(q, 'b', n));
+});
+test('two missed turns mark a guest away; tapping back returns control', () => {
+  const s = hands(game(1), ['5S', '6S'], ['KH', '9H'], ['KD', '9D'], ['KC', '9C']), p = s.seats[0];
+  G.advance(s, s.deadline, zero); assert.equal(p.away, false); assert.ok(p.stand);
+  while (s.todo[0] !== 0) G.advance(s, s.deadline, () => 99);
+  G.advance(s, s.deadline, zero); assert.equal(p.away, true); G.back(s, 'id0', 0); assert.equal(p.away, false);
+});
+test('1000 random games end, and gold is never created or lost', () => {
+  let rounds = 0, botWins = 0;
+  for (let g = 0; g < 1000; g++) {
+    const s = game(1 + g % 4); let steps = 0, t = 8000;
+    while (s.phase !== 'over') {
+      const p = s.seats[s.todo[0]];
+      if (p?.id && randomInt(6)) { try { G.act(s, p.id, ['hit', 'stand', 'check', 'call', 'raise', 'fold'][randomInt(6)], t); } catch (e) { assert.match(e.message, /cannot/); } }
+      else { t = Math.max(t, s.deadline); G.advance(s, t, randomInt); }
+      if (g % 40 === 0 && s.round === 2) G.leave(s, 'id0', t);
+      if (s.phase !== 'over') assert.equal(gold(s), 20); assert.ok(s.seats.every(p => p.gold >= 0)); assert.ok(++steps < 3000);
+    }
+    rounds += s.round; botWins += s.champ.bot; assert.ok(s.board.every(b => /^P\d$/.test(b.name)));
+    G.advance(s, s.deadline, randomInt); assert.equal(s.phase, 'lobby');
+  }
+  console.log(`avg rounds ${(rounds / 1000).toFixed(1)}`);
+});
+test('bots alone play sensibly and briskly', () => {
+  let rounds = 0, ms = 0; const wins = {};
+  for (let g = 0; g < 400; g++) { const s = game(1); s.seats[0].style = 'steady'; let t = 8000; while (s.phase !== 'over') { s.seats[0].away = true; t = s.deadline; G.advance(s, t, randomInt); } rounds += s.round; ms += t; wins[s.champ.name] = (wins[s.champ.name] || 0) + 1; }
+  console.log(`avg rounds ${rounds / 400}, minutes ${(ms / 400 / 60000).toFixed(1)}`, JSON.stringify(wins));
+});
+test('simultaneous requests do not overwrite each other', async () => {
+  let rec = null, n = 0; const nap = () => new Promise(r => setTimeout(r, 2));
+  const store = { async read() { await nap(); return rec && { state: JSON.parse(rec.j), tag: rec.tag }; }, async write(c, s, tag) { await nap(); if ((rec?.tag ?? null) !== tag) return false; rec = { j: JSON.stringify(s), tag: String(++n) }; return true; } };
+  const post = b => handle(new Request('http://x/api', { method: 'POST', body: JSON.stringify(b) }), store).then(r => r.json());
+  const { code } = await post({ op: 'create' });
+  const r = await Promise.all([1, 2, 3, 4, 5].map(i => post({ t: code, op: 'join', name: 'G' + i })));
+  assert.ok(r.every(x => x.id)); assert.equal(JSON.parse(rec.j).queue.length, 5);
+});

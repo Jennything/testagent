@@ -1,0 +1,210 @@
+// Survival blackjack: guests play each other for gold bars. Pure: the clock and the random source are passed in.
+export const SEATS = 4, GOLD = 5, ROUNDS = 10;
+const T = { start: 8000, deal: 2600, bot: 1400, turn: 15000, reveal: 7000, over: 20000 };
+const BOTS = [['Pixel', 'careful'], ['Mochi', 'steady'], ['Disco', 'wild'], ['Neon', 'steady']];
+const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+
+const say = (s, ko, en) => { s.say = { ko, en }; };
+export function newTable(code) {
+  const s = { code, v: 1, phase: 'lobby', startAt: 0, queue: [], seats: [], round: 0, first: 0, pot: 0, todo: [], bet: 0, cap: 0, deadline: 0, deck: [], ko: [], board: [], champ: null };
+  say(s, '스캔해서 참가하세요', 'Scan to play'); return s;
+}
+export function total(cards) {
+  let sum = 0, aces = 0;
+  for (const c of cards) { const r = c.slice(0, -1); if (r === 'A') { aces++; sum += 11; } else sum += +r || 10; }
+  while (sum > 21 && aces) { sum -= 10; aces--; }
+  return sum;
+}
+function shuffled(rnd) {
+  const d = [];
+  for (const s of 'SHDC') for (const r of RANKS) d.push(r + s);
+  for (let i = d.length - 1; i > 0; i--) { const j = rnd(i + 1); [d[i], d[j]] = [d[j], d[i]]; }
+  return d;
+}
+
+/* ---------- joining ---------- */
+export const clean = n => [...String(n ?? '').normalize('NFC').replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, 10).join('');
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+const playing = s => !['lobby', 'over'].includes(s.phase);
+const err = (ko, en) => new Error(`${ko}\n${en}`);
+
+export function join(s, id, rawName) {
+  const name = clean(rawName);
+  if (!name) throw err('닉네임을 입력하세요.', 'Enter a nickname.');
+  if (s.queue.some(q => q.id === id) || (playing(s) && s.seats.some(p => p.id === id && !p.out))) return;
+  if (s.queue.some(q => same(q.name, name)) || (playing(s) && s.seats.some(p => p.id !== id && !p.gone && same(p.name, name))) || BOTS.some(b => same(b[0], name)))
+    throw err('이미 쓰는 닉네임입니다.', 'That nickname is taken.');
+  if (s.queue.length >= 30) throw err('대기 인원이 가득 찼습니다.', 'The line is full. Try again later.');
+  s.queue.push({ id, name });
+  if (s.phase === 'lobby') say(s, `${name} 입장!`, `${name} is in!`);
+}
+export function leave(s, id, now) {
+  s.queue = s.queue.filter(q => q.id !== id);
+  if (s.phase === 'lobby' && !s.queue.length) s.startAt = 0;
+  const i = playing(s) ? s.seats.findIndex(p => p.id && p.id === id) : -1;
+  if (i < 0) return;
+  Object.assign(s.seats[i], { gone: true, away: true, id: '' });
+  if (s.todo[0] === i) s.deadline = Math.min(s.deadline, now + T.bot);
+}
+export function start(s, id, now) {
+  if (s.phase !== 'lobby' || s.startAt || !s.queue.slice(0, SEATS).some(q => q.id === id)) return;
+  s.startAt = now + T.start; say(s, '곧 시작합니다. 마지막 입장!', 'Starting soon. Last call!');
+}
+
+/* ---------- rounds ---------- */
+const auto = p => p.bot || p.away;
+const alive = s => s.seats.filter(p => !p.out);
+const inHand = p => !p.out && !p.fold && !p.bust;
+const live = s => s.seats.filter(inHand);
+// Seats in clockwise order from a given seat, keeping those that pass the test.
+const around = (s, from, ok) => s.seats.map((_, i) => (from + i) % s.seats.length).filter(i => ok(s.seats[i]));
+
+function startGame(s, now, rnd) {
+  s.seats = s.queue.splice(0, SEATS).map(q => ({ ...q, bot: false }));
+  for (const [name, style] of BOTS) if (s.seats.length < SEATS) s.seats.push({ id: '', name, style, bot: true });
+  for (const p of s.seats) Object.assign(p, { gold: GOLD, kos: 0, out: false, away: false, misses: 0 });
+  Object.assign(s, { round: 0, startAt: 0, pot: 0, first: rnd(SEATS) });
+  openRound(s, now, rnd);
+}
+function openRound(s, now, rnd) {
+  s.round++; s.phase = 'deal'; s.ko = []; s.todo = []; s.bet = 0; s.show = false; s.deck = shuffled(rnd);
+  s.first = around(s, s.first + 1, p => !p.out)[0];
+  s.ante = Math.min(1 + Math.floor((s.round - 1) / 3), ...alive(s).map(p => p.gold));
+  for (const p of s.seats) Object.assign(p, { cards: [], stand: false, fold: false, bust: false, win: 0, paid: 0, last: '' });
+  for (const p of alive(s)) { p.gold -= s.ante; s.pot += s.ante; p.cards.push(s.deck.pop(), s.deck.pop()); }
+  s.deadline = now + T.deal;
+  say(s, `${s.round}라운드. 각자 골드바 ${s.ante}개`, `Round ${s.round}. ${s.ante} gold each`);
+}
+function ask(s, now) { s.deadline = now + (auto(s.seats[s.todo[0]]) ? T.bot : T.turn); }
+function lap(s, now) {
+  s.phase = 'turn'; s.todo = around(s, s.first, p => inHand(p) && !p.stand);
+  if (!s.todo.length) return showdown(s, now);
+  ask(s, now);
+}
+function betting(s, now) {
+  s.bet = 0; s.cap = Math.min(2, ...live(s).map(p => p.gold)); // nobody is ever priced out of a pot
+  for (const p of s.seats) { p.paid = 0; p.last = ''; }
+  if (!s.cap) return lap(s, now);
+  s.phase = 'bet'; s.todo = around(s, s.first, inHand); ask(s, now);
+}
+// Called when a decision is done: carry on, or close the lap.
+function next(s, now) {
+  s.todo.shift();
+  s.todo = s.todo.filter(i => inHand(s.seats[i]));
+  if (live(s).length === 1) return award(s, live(s), now);
+  if (s.todo.length) return ask(s, now);
+  if (s.phase === 'turn') return betting(s, now);
+  lap(s, now);
+}
+function showdown(s, now) {
+  s.show = true;
+  const best = Math.max(...live(s).map(p => total(p.cards)));
+  award(s, live(s).filter(p => total(p.cards) === best), now);
+}
+function award(s, winners, now) {
+  const share = Math.floor(s.pot / winners.length);
+  for (const p of winners) { p.win = share; p.gold += share; }
+  s.pot -= share * winners.length; // an odd bar rides into the next pot
+  s.phase = 'reveal'; s.todo = []; s.deadline = now + T.reveal;
+  s.ko = s.seats.filter(p => !p.out && !p.gold).map(p => { p.out = true; p.round = s.round; return p.name; });
+  for (const p of winners) p.kos += s.ko.length;
+  const names = winners.map(p => p.name).join(' & '), with21 = s.show ? ` ${total(winners[0].cards)}` : '';
+  if (s.ko.length) say(s, `${names} K.O. ${s.ko.join(', ')}!`, `${s.ko.join(', ')} ${s.ko.length > 1 ? 'are' : 'is'} out of gold`);
+  else if (winners.length > 1) say(s, `${names}${with21} 무승부. 골드바 ${share}개씩`, `Tie. ${share} gold each`);
+  else say(s, `${names}${with21} 승리! 골드바 ${share}개 획득`, `${names} takes ${share} gold`);
+}
+
+/* ---------- decisions ---------- */
+function move(s, i, op, now) {
+  const p = s.seats[i];
+  if (s.phase === 'turn' && op === 'stand') { p.stand = true; p.last = 'STAND'; say(s, `${p.name} 스탠드`, `${p.name} stands`); }
+  else if (s.phase === 'turn' && op === 'hit') {
+    p.cards.push(s.deck.pop()); p.last = 'HIT'; p.bust = total(p.cards) > 21;
+    if (p.bust) say(s, `${p.name} ${total(p.cards)}, 버스트!`, `${p.name} busts!`); else say(s, `${p.name} 히트`, `${p.name} hits`);
+  } else if (s.phase === 'bet' && op === 'check' && p.paid === s.bet) { p.last = 'CHECK'; say(s, `${p.name} 체크`, `${p.name} checks`); }
+  else if (s.phase === 'bet' && op === 'call' && p.paid < s.bet) { pay(s, p, s.bet); p.last = 'CALL'; say(s, `${p.name} 콜`, `${p.name} calls`); }
+  else if (s.phase === 'bet' && op === 'fold' && p.paid < s.bet) { p.fold = true; p.last = 'FOLD'; say(s, `${p.name} 폴드`, `${p.name} folds`); }
+  else if (s.phase === 'bet' && op === 'raise' && s.bet < s.cap) {
+    s.bet++; pay(s, p, s.bet); p.last = 'RAISE'; say(s, `${p.name} 레이즈! 골드바 ${s.bet}개`, `${p.name} raises to ${s.bet}`);
+    s.todo = [i, ...around(s, i + 1, inHand).filter(j => j !== i)]; // everyone else must answer
+  } else throw err('지금은 할 수 없습니다.', 'You cannot do that now.');
+  next(s, now);
+}
+function pay(s, p, to) { const n = to - p.paid; p.gold -= n; p.paid = to; s.pot += n; }
+
+const here = p => { p.away = false; p.misses = 0; };
+export function act(s, id, op, now) {
+  const i = s.todo[0], p = s.seats[i];
+  if (!['turn', 'bet'].includes(s.phase) || !p || !id || p.id !== id) throw err('내 차례가 아닙니다.', 'It is not your turn.');
+  if (!['hit', 'stand', 'check', 'call', 'raise', 'fold'].includes(op)) throw err('잘못된 동작입니다.', 'Unknown move.');
+  move(s, i, op, now); here(p);
+}
+export function back(s, id, now) {
+  const i = s.seats.findIndex(p => p.id && p.id === id), p = s.seats[i];
+  if (!p?.away) return;
+  here(p); if (s.todo[0] === i) s.deadline = now + T.turn;
+}
+// Bots use their own cards and what is face up, nothing else.
+function think(s, p, rnd) {
+  const mine = total(p.cards), chance = n => rnd(100) < n;
+  if (s.phase === 'turn') {
+    const threat = Math.max(0, ...live(s).filter(o => o !== p).map(o => total(o.cards.slice(1))));
+    const goal = { careful: 15, steady: 17, wild: 18 }[p.style] ?? 16;
+    return mine < goal || (mine === 17 && threat > 17) ? 'hit' : 'stand';
+  }
+  const bluff = p.style === 'wild' ? 25 : 6, canRaise = s.bet < s.cap;
+  if (canRaise && chance(mine >= 20 ? 75 : mine >= 18 ? 30 : bluff)) return 'raise';
+  if (p.paid === s.bet) return 'check';
+  return chance(mine >= 19 ? 97 : mine >= 17 ? 75 : !p.stand ? 60 : p.style === 'careful' ? 15 : 35) ? 'call' : 'fold';
+}
+
+/* ---------- the end of a game ---------- */
+function leaders(s) {
+  const a = alive(s), top = Math.max(...a.map(p => p.gold)); return a.filter(p => p.gold === top);
+}
+function finish(s, now) {
+  const w = leaders(s).sort((a, b) => b.kos - a.kos)[0];
+  s.phase = 'over'; s.deadline = now + T.over; s.pot = 0; s.winner = s.seats.indexOf(w);
+  const kept = s.champ && same(s.champ.name, w.name) && s.champ.bot === w.bot;
+  s.champ = { name: w.name, bot: w.bot, streak: kept ? s.champ.streak + 1 : 0 };
+  for (const p of s.seats) if (!p.bot) {
+    let b = s.board.find(b => same(b.name, p.name));
+    if (!b) s.board.push(b = { name: p.name, wins: 0, kos: 0, at: now });
+    b.kos += p.kos; if (p === w) { b.wins++; b.at = now; }
+  }
+  s.board.sort((a, b) => b.wins - a.wins || b.kos - a.kos || a.at - b.at); s.board.length = Math.min(100, s.board.length);
+  if (kept) say(s, `${w.name} 벨트 방어 ${s.champ.streak}회!`, `${w.name} keeps the belt!`); else say(s, `새 챔피언 ${w.name}!`, `${w.name} is the new champion!`);
+}
+
+// Moves the table on if its timer has run out. Returns true if anything changed.
+export function advance(s, now, rnd) {
+  if (s.phase === 'lobby') { if (!s.startAt || now < s.startAt) return false; startGame(s, now, rnd); return true; }
+  if (now < s.deadline) return false;
+  if (s.phase === 'deal') lap(s, now);
+  else if (s.phase === 'turn' || s.phase === 'bet') {
+    const i = s.todo[0], p = s.seats[i];
+    if (auto(p)) move(s, i, think(s, p, rnd), now);
+    else { if (++p.misses > 1) p.away = true; move(s, i, s.phase === 'turn' ? 'stand' : p.paid < s.bet ? 'fold' : 'check', now); }
+  } else if (s.phase === 'reveal') {
+    const people = s.seats.some(p => !p.bot && !p.gone && !p.out);
+    // Past the last round a tie for first plays on until someone leads.
+    if (alive(s).length === 1 || !people || (s.round >= ROUNDS && (leaders(s).length === 1 || s.round >= ROUNDS + 5))) finish(s, now); else openRound(s, now, rnd);
+  } else { Object.assign(s, { phase: 'lobby', seats: [], deck: [], ko: [], todo: [] }); say(s, '스캔해서 참가하세요', 'Scan to play'); }
+  return true;
+}
+
+// What a client may see. A face-down card goes only to the phone that holds it, so the big screen can never leak it.
+export function view(s, id, now) {
+  const seat = id ? s.seats.findIndex(p => p.id === id) : -1;
+  return {
+    code: s.code, v: s.v, now, phase: s.phase, startAt: s.startAt, deadline: s.deadline, round: s.round, rounds: ROUNDS, ante: s.ante, pot: s.pot,
+    turn: s.todo[0] ?? -1, bet: s.bet, cap: s.cap, show: !!s.show, ko: s.ko, say: s.say, champ: s.champ, winner: s.winner,
+    seats: s.seats.map((p, i) => {
+      const open = p.bust || (s.show && !p.fold && ['reveal', 'over'].includes(s.phase)), all = p.cards ?? [];
+      return { name: p.name, bot: p.bot, gold: p.gold, kos: p.kos, out: p.out, away: p.away, gone: !!p.gone, stand: p.stand, fold: p.fold, bust: p.bust, win: p.win, paid: p.paid, last: p.last,
+        cards: all.map((c, j) => j || open || i === seat ? c : '?'), open, sum: total(open ? all : all.slice(1)), ...(i === seat ? { mine: total(all) } : {}) };
+    }),
+    queue: s.queue.map(q => q.name), board: s.board.slice(0, 10).map(({ name, wins, kos }) => ({ name, wins, kos })),
+    you: id ? { seat, queue: s.queue.findIndex(q => q.id === id) } : null,
+  };
+}
