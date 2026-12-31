@@ -1,5 +1,5 @@
 import { room } from './art.js';
-import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, choosing, status, goldMoves, confetti, middle, countdown, tick as ticks, state, shown, FACES, RULES, Table, awake } from './common.js';
+import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, choosing, status, goldMoves, confetti, middle, countdown, tick as ticks, state, shown, FACES, RULES, Table, ROOM, awake } from './common.js';
 
 const app = $('app'); let table, link, view, lost = '', pinned = false, qrArt;
 function makeQr() {
@@ -19,7 +19,7 @@ const howTo = foot => [el('h1', { class: 'title' }, 'HOW TO PLAY ', el('span', {
 function lobby(v) {
   const names = v.queue.slice(0, 4), extra = v.queue.length - 4;
   return [el('h1', { class: 'title' }, 'LAST BEAR STANDING'),
-    el('section', { class: 'scan box' }, qr(), '스캔해서 참가 ', el('br'), 'Scan to play', el('small', {}, `CODE ${v.code}`)),
+    el('section', { class: 'scan box' }, qr(), '스캔해서 참가 ', el('br'), 'Scan to play', el('small', {}, location.host)),
     el('section', { class: 'side' },
       el('h2', {}, ['PLAYERS', el('span', {}, '참가자')]),
       el('div', { class: 'seats' }, [0, 1, 2, 3].map(i => el('div', { class: names[i] ? '' : 'open' }, bear(i, true), el('span', {}, names[i] || '빈자리 Open')))),
@@ -78,24 +78,13 @@ function draw(now) {
   room(g, w, h, now / 1000, view && !['lobby', 'over'].includes(view.phase) ? [[w >> 1, Math.round(h * .11), 11, 1]] : [[Math.round(w * .054), Math.round(h * .133), 10, 1], [Math.round(w * .946), Math.round(h * .117), 8, -1]]);
 }
 
-async function open(fresh) {
-  let code = fresh ? '' : (new URLSearchParams(location.search).get('t') || localStorage.getItem('blackjack-table') || '').toUpperCase();
-  if (code && (await fetch('/api?t=' + code)).status === 404) code = '';
-  if (!code) {
-    const r = await fetch('/api', { method: 'POST', body: JSON.stringify({ op: 'create' }) }), j = await r.json();
-    if (!r.ok) throw new Error(j.error); code = j.code;
-  }
-  localStorage.setItem('blackjack-table', code); history.replaceState(null, '', '/screen?t=' + code);
-  link = `${location.origin}/?t=${code}`; makeQr();
-  table?.stop();
-  table = new Table(code, '', render, why => {
-    if (why === 'gone') return open(true);
-    lost = why ? '다시 연결 중 \u00b7 Reconnecting...' : ''; if (view) render(view);
-  });
+async function open() {
+  link = location.origin + '/' + (ROOM === 'TEDDY' ? '' : '?room=' + ROOM); makeQr();
+  table = new Table(ROOM, '', render, why => { lost = why ? '다시 연결 중 \u00b7 Reconnecting...' : ''; if (view) render(view); });
   table.run(800, 1500); awake();
 }
 $('skip').onclick = () => table.send({ op: 'skip' }).catch(() => {});
-$('new').onclick = () => { if (confirm('초기화할까요? 진행 중인 게임, 리더보드, 벨트가 사라지고 게스트는 새 QR을 스캔해야 합니다.\nReset? The game, leaderboard and belt start over with a new QR code.')) open(true).catch(fail); };
+$('new').onclick = () => { if (confirm('초기화할까요? 진행 중인 게임, 리더보드, 벨트가 사라집니다. QR과 링크는 그대로입니다.\nReset? The game, leaderboard and belt start over. The QR code and link stay the same.')) table.send({ op: 'reset' }).catch(e => alert(e.message)); };
 $('rules').onclick = () => { if (view) { pin(!pinned); render(view); } };
 let mouse; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouse); mouse = setTimeout(() => document.body.classList.remove('mouse'), 2500); });
 function fail() { app.replaceChildren(bar('연결할 수 없습니다. 다시 시도 중', 'Could not reach the table. Retrying...')); setTimeout(() => open().catch(fail), 3000); }

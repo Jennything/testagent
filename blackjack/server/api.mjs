@@ -3,6 +3,7 @@ import { newTable, join, leave, start, back, skip, pick, act, advance, view } fr
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+const HOME = 'TEDDY'; // the one table everybody shares; it opens itself on first use
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // store: read(code) -> { state, tag } | null, write(code, state, tag | null) -> true if nobody wrote in between
@@ -26,12 +27,13 @@ export async function handle(req, store) {
   if (body?.op === 'join' && !/^[0-9a-f-]{36}$/.test(id)) id = randomUUID();
 
   for (let i = 0; i < 12; i++) {
-    const got = await store.read(code);
+    const got = await store.read(code) ?? (code === HOME ? { state: newTable(HOME), tag: null } : null);
     if (!got) return json({ error: 'No such table.' }, 404);
-    const s = got.state, now = Date.now(), before = JSON.stringify(s);
+    let s = got.state; const now = Date.now(), before = JSON.stringify(s);
     advance(s, now, randomInt);
     try {
-      if (body.op === 'join') join(s, id, body.name);
+      if (body.op === 'reset') s = { ...newTable(code), v: s.v };
+      else if (body.op === 'join') join(s, id, body.name);
       else if (body.op === 'leave') leave(s, id, now);
       else if (body.op === 'start') start(s, id, now, randomInt);
       else if (body.op === 'back') back(s, id, now);

@@ -38,6 +38,10 @@ export function status(v) {
   const who = choosing(v).map(i => v.seats[i].name), names = who.join(', ');
   return who.length ? [`${names} 선택 중`, who.length > 1 ? 'Choosing' : `${names} is choosing`] : [v.say.ko, v.say.en];
 }
+// Everyone shares one table, whatever link they came by. ?room=ABCDE opens a separate one for testing.
+const asked = new URLSearchParams(location.search).get('room')?.toUpperCase();
+export const ROOM = /^[A-Z]{5}$/.test(asked) ? asked : 'TEDDY';
+if (ROOM === 'TEDDY' && location.search) history.replaceState(null, '', location.pathname);
 /* ---------- effects ---------- */
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const mid = n => { const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };

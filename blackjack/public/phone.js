@@ -1,7 +1,7 @@
 import { room } from './art.js';
-import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, choosing, status, goldMoves, confetti, countdown, tick, state, shown, worth, FACES, RULES, Table, awake } from './common.js';
+import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, choosing, status, goldMoves, confetti, countdown, tick, state, shown, worth, FACES, RULES, Table, ROOM, awake } from './common.js';
 
-const app = $('app'), code = (new URLSearchParams(location.search).get('t') || '').toUpperCase();
+const app = $('app'), code = ROOM;
 let saved = {}, table, sigNow = '', turnKey = '', sending = false, chosen = [], drawing = '', showRules = false;
 try { saved = JSON.parse(localStorage.getItem('blackjack') || '{}'); } catch {}
 const save = o => { Object.assign(saved, o); try { localStorage.setItem('blackjack', JSON.stringify(saved)); } catch {} };
@@ -129,12 +129,6 @@ function render(v) {
   turnKey = tk; tick(table); effects(v, seat);
 }
 
-function codeForm(ko, en) {
-  const input = el('input', { id: 'code', maxlength: 5, autocapitalize: 'characters', autocomplete: 'off', required: true }), hero = bear(-1); hero.className = 'hero';
-  app.replaceChildren(el('h1', {}, 'LAST BEAR', el('br'), 'STANDING'), hero, el('form', { class: 'box', onsubmit: e => { e.preventDefault(); location.href = '/?t=' + encodeURIComponent(input.value.trim().toUpperCase()); } },
-    ko && el('p', { style: 'margin-bottom:12px' }, both(ko, en)), el('label', { for: 'code' }, '큰 화면의 코드 \u00b7 Code on the big screen'), input, el('button', {}, 'GO')),
-    el('p', { class: 'center' }, el('a', { href: '/screen', style: 'color:inherit' }, '중계 화면 열기 \u00b7 Open the big screen')));
-}
 
 setInterval(() => {
   if (table) tick(table);
@@ -144,12 +138,8 @@ await fonts;
 const c = $('room'), g = c.getContext('2d');
 const paint = () => { c.width = Math.ceil(innerWidth / 3); c.height = Math.ceil(innerHeight / 3); room(g, c.width, c.height); };
 addEventListener('resize', paint); paint();
-if (!code) codeForm();
-else {
-  table = new Table(code, saved.code === code ? saved.id : '', render, why => {
-    if (why === 'gone') codeForm('닫힌 테이블입니다. 큰 화면의 QR을 다시 스캔하세요.', 'That table is closed. Scan the new code.');
-    $('down').hidden = why !== 'offline'; $('down').textContent = '다시 연결 중 \u00b7 Reconnecting...';
-  });
-  table.run(1000, 2000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) table.poll().catch(() => {}); });
-}
+table = new Table(code, saved.code === code ? saved.id : '', render, why => {
+  $('down').hidden = !why; $('down').textContent = '다시 연결 중 \u00b7 Reconnecting...';
+});
+table.run(1000, 2000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) table.poll().catch(() => {}); });

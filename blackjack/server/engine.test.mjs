@@ -128,3 +128,11 @@ test('simultaneous requests do not overwrite each other', async () => {
   const r = await Promise.all([1, 2, 3, 4, 5].map(i => post({ t: code, op: 'join', name: 'G' + i })));
   assert.ok(r.every(x => x.id)); assert.equal(JSON.parse(rec.j).queue.length, 5);
 });
+test('the shared table opens itself, and a reset keeps its address', async () => {
+  const m = new Map(), store = { async read(c) { const r = m.get(c); return r ? { state: JSON.parse(r), tag: r } : null; }, async write(c, s, tag) { if ((m.get(c) ?? null) !== tag) return false; m.set(c, JSON.stringify(s)); return true; } };
+  const get = c => handle(new Request('http://x/api?t=' + c), store), post = b => handle(new Request('http://x/api', { method: 'POST', body: JSON.stringify({ t: 'TEDDY', ...b }) }), store).then(r => r.json());
+  assert.equal((await get('TEDDY')).status, 200); assert.equal((await get('OTHER')).status, 404);
+  const r = await Promise.all(['A', 'B', 'C'].map(name => post({ op: 'join', name }))); assert.equal(new Set(r.map(x => x.id)).size, 3);
+  const v = await (await get('TEDDY')).json(); assert.equal(v.queue.length, 3);
+  const z = await post({ op: 'reset' }); assert.equal(z.queue.length, 0); assert.ok(z.v > v.v);
+});
