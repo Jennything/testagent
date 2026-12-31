@@ -53,7 +53,7 @@ button:focus-visible { outline: 4px solid var(--foam); outline-offset: 8px; }
   #result { flex-direction: column; gap: 32px; }
   #photo { max-height: 61dvh; max-width: 88vw; }
   #actions { width: min(620px, 100%); display: grid; grid-template-columns: 1fr 1fr; }
-  #actions h2 { display: none; } #left, #themes { grid-column: 1/-1; }
+  #actions h2 { display: none; } #left, #themes, #share { grid-column: 1/-1; }
 }
 #error { flex-direction: column; align-items: center; justify-content: center; gap: 24px; text-align: center; }
 #error p { max-width: 24em; }
@@ -67,11 +67,4 @@ dialog form { display: grid; gap: 20px; }
 dialog label { display: grid; gap: 4px; }
 select { font: inherit; min-height: 56px; padding: 8px 14px; border: 0; border-radius: 0; background: var(--foam); color: var(--ink); }
 
-#sheet { display: none; }
-@page { size: 4in 6in; margin: 0; }
-@media print {
-  html, body { height: auto; background: #fff; }
-  body > * { display: none !important; }
-  body > #sheet { display: block !important; width: 100vw; height: 100vh; object-fit: contain; }
-}
 @media (prefers-reduced-motion: reduce) { #flash.on, #photo { animation: none; } }

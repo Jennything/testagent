@@ -152,13 +152,6 @@ export function compose(shots, layout, theme, k = 12) {
   g.drawImage(frame(layout, theme), 0, 0, c.width, c.height);
   return c;
 }
-// A 4x6 in sheet. Strips print two-up, to cut down the middle.
-export function sheet(art, layout) {
-  if (layout === 'grid') return art;
-  const [c, g] = canvas(art.width * 2, art.height);
-  g.drawImage(art, 0, 0); g.drawImage(art, art.width, 0);
-  return c;
-}
 
 // Attract screen: teddy behind the bar.
 const BOTTLES = [C.red, C.beer, '#5fb58e', C.pink, '#4a86c5', C.foam];

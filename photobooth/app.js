@@ -1,4 +1,4 @@
-import { bar, canvas, compose, sheet, teddy, mug, LAYOUTS } from './art.js';
+import { bar, canvas, compose, teddy, mug, LAYOUTS } from './art.js';
 
 const $ = id => document.getElementById(id);
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -67,10 +67,10 @@ function setImage(id, blob) { if (urls[id]) URL.revokeObjectURL(urls[id]); $(id)
 
 // Builds the finished files now, not on tap: Safari only opens the share sheet directly from a touch.
 async function render(theme) {
-  const me = run, art = compose(taken, cfg.layout, theme), print = sheet(art, cfg.layout);
-  const blob = await toBlob(art), sheetBlob = print === art ? blob : await toBlob(print);
+  const me = run, art = compose(taken, cfg.layout, theme);
+  const blob = await toBlob(art);
   if (me !== run) return;
-  await Promise.all([setImage('photo', blob), setImage('sheet', sheetBlob)]);
+  await setImage('photo', blob);
   if (me !== run) return;
   file = new File([blob], `teddy-booth-${theme}-${Date.now()}.jpg`, { type: 'image/jpeg' });
   for (const b of $('themes').children) b.setAttribute('aria-pressed', b.dataset.theme === theme);
@@ -152,7 +152,6 @@ $('share').onclick = async () => {
     const a = document.createElement('a'); a.href = urls.photo; a.download = file.name; a.click();
   }
 };
-$('print').onclick = () => { touch(); window.print(); };
 $('again').onclick = shoot;
 $('start').onclick = shoot;
 $('retry').onclick = shoot;

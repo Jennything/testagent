@@ -34,7 +34,6 @@
       <button data-theme="pink" aria-pressed="false">Pink</button>
     </div>
     <button id="share">Save or AirDrop</button>
-    <button id="print">Print</button>
     <button id="again" class="quiet">Retake</button>
     <button id="done" class="quiet">Done</button>
     <p id="left"></p>
@@ -51,13 +50,12 @@
 <dialog id="settings" lang="ko">
   <form method="dialog">
     <h2>호스트 설정</h2>
-    <label>레이아웃<select name="layout"><option value="grid">4컷 카드 (4×6)</option><option value="strip">세로 스트립 (2×6, 2장)</option></select></label>
+    <label>레이아웃<select name="layout"><option value="grid">4컷 카드 (4×6)</option><option value="strip">세로 스트립 (2×6)</option></select></label>
     <label>카운트다운<select name="count"><option value="3">3초</option><option value="5">5초</option><option value="8">8초</option></select></label>
     <label>첫 화면 복귀<select name="idle"><option value="30">30초</option><option value="60">60초</option><option value="120">2분</option></select></label>
     <button>저장</button>
   </form>
 </dialog>
-<img id="sheet" alt="">
 <script type="module" src="app.js"></script>
 </body>
 </html>
