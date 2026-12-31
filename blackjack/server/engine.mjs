@@ -38,6 +38,20 @@ export function join(s, id, rawName) {
   if (s.queue.length >= 30) throw err('대기 인원이 가득 찼습니다.', 'The line is full. Try again later.');
   s.queue.push({ id, name });
   if (s.phase === 'lobby') say(s, `${name} 입장!`, `${name} is in!`);
+  if (s.phase === 'pick') for (const p of seatLate(s)) Object.assign(p, { cards: [], offer: s.deck.splice(-OFFER), ready: false });
+}
+// Guests who arrive mid-game take over a bot, gold and all: at once while cards are being picked, otherwise next round.
+// Someone knocked out of this game waits for the next one.
+function seatLate(s) {
+  const taken = [];
+  for (const q of [...s.queue]) {
+    if (s.seats.some(p => p.id === q.id)) continue;
+    const p = s.seats.filter(p => p.bot && !p.out).sort((a, b) => b.gold - a.gold)[0];
+    if (!p) break;
+    Object.assign(p, { id: q.id, name: q.name, bot: false, kos: 0, away: false, misses: 0 });
+    s.queue = s.queue.filter(x => x !== q); taken.push(p);
+  }
+  return taken;
 }
 export function leave(s, id, now) {
   s.queue = s.queue.filter(q => q.id !== id);
@@ -68,7 +82,7 @@ function startGame(s, now, rnd) {
   openRound(s, now, rnd);
 }
 function openRound(s, now, rnd) {
-  s.round++; s.phase = 'pick'; s.ko = []; s.todo = []; s.bet = 0; s.show = false; s.deck = shuffled(rnd);
+  seatLate(s); s.round++; s.phase = 'pick'; s.ko = []; s.todo = []; s.bet = 0; s.show = false; s.deck = shuffled(rnd);
   s.first = around(s, s.first + 1, p => !p.out)[0];
   s.ante = Math.min(1 + Math.floor((s.round - 1) / 3), ...alive(s).map(p => p.gold));
   for (const p of s.seats) Object.assign(p, { cards: [], offer: [], ready: false, stand: false, fold: false, bust: false, win: 0, paid: 0, put: 0, last: '' });

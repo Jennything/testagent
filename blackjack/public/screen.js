@@ -11,7 +11,7 @@ function makeQr() {
 }
 const qr = () => el('img', { class: 'qr', src: qrArt, alt: `QR code for ${link}` });
 const bar = (ko, en) => el('div', { class: 'bar', role: 'status' }, lost ? lost : [el('em', {}, ko), el('span', {}, en)]);
-const joinBox = v => el('div', { class: 'join' }, el('p', {}, v.queue.length ? ['다음 게임 \u00b7 Next', el('br'), v.queue.slice(0, 3).join(', ') + (v.queue.length > 3 ? ` +${v.queue.length - 3}` : '')] : ['다음 게임 참가', el('br'), 'Join next game']), qr());
+const joinBox = v => el('div', { class: 'join' }, el('p', {}, v.queue.length ? ['대기 \u00b7 Next', el('br'), v.queue.slice(0, 3).join(', ') + (v.queue.length > 3 ? ` +${v.queue.length - 3}` : '')] : v.phase !== 'over' && v.seats.some(p => p.bot && !p.out) ? ['지금 참가 가능', el('br'), 'Join now'] : ['다음 게임 참가', el('br'), 'Join next game']), qr());
 
 const howTo = foot => [el('h1', { class: 'title' }, 'HOW TO PLAY ', el('span', { class: 'ko' }, '게임 방법')),
     el('div', { class: 'steps' }, RULES.map(([pic, t, ko, en], i) => el('div', {}, el('div', { class: 'pic' }, pic()), px(`${i + 1} ${t}`), el('b', {}, ko), el('p', {}, en)))),
