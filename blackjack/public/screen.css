@@ -34,3 +34,5 @@ h2 { font-size: 1.6rem; line-height: 1.5; margin-bottom: .7rem; } h2 span { font
 #host { position: fixed; right: 1rem; bottom: 7rem; display: flex; gap: .6rem; opacity: 0; } body.mouse #host { opacity: 1; }
 #host button { font: 1.6rem Galmuri11, monospace; padding: .6rem 1rem; background: #fff; border: .2rem solid var(--ink); color: var(--ink); }
 .chip.go { font-size: 1.8rem; line-height: 1; padding: .5rem .7rem; } .foot .px { white-space: nowrap; }
+.pl .cards { margin: .8rem 0 .6rem; } .put { display: flex; align-items: center; justify-content: space-between; font-size: 1.6rem; line-height: 2.2rem; color: var(--mute); --ic: 2.3rem; background: #fff3c9; padding: .2rem .7rem; }
+.bar b.px { color: #ffc531; font-size: 2rem; font-weight: 400; }

@@ -1,7 +1,7 @@
 // Survival blackjack: guests play each other for gold bars. Pure: the clock and the random source are passed in.
 export const SEATS = 4, GOLD = 5, ROUNDS = 10, OFFER = 4, DRAW = 3; // pick 2 of OFFER to start, 1 of DRAW to hit
 const DODGE = 80; // how often, in percent, a bot passes over a card that would give it 21
-const T = { deal: 2600, bot: 1400, turn: 30000, reveal: 7000, over: 20000 };
+const T = { deal: 2600, bot: 1400, turn: 30000, reveal: 5000, over: 12000 };
 const BOTS = [['Pixel', 'careful'], ['Mochi', 'steady'], ['Disco', 'wild'], ['Neon', 'steady']];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 
@@ -71,8 +71,8 @@ function openRound(s, now, rnd) {
   s.round++; s.phase = 'pick'; s.ko = []; s.todo = []; s.bet = 0; s.show = false; s.deck = shuffled(rnd);
   s.first = around(s, s.first + 1, p => !p.out)[0];
   s.ante = Math.min(1 + Math.floor((s.round - 1) / 3), ...alive(s).map(p => p.gold));
-  for (const p of s.seats) Object.assign(p, { cards: [], offer: [], ready: false, stand: false, fold: false, bust: false, win: 0, paid: 0, last: '' });
-  for (const p of alive(s)) { p.gold -= s.ante; s.pot += s.ante; p.offer = s.deck.splice(-OFFER); if (auto(p)) autopick(p, rnd); }
+  for (const p of s.seats) Object.assign(p, { cards: [], offer: [], ready: false, stand: false, fold: false, bust: false, win: 0, paid: 0, put: 0, last: '' });
+  for (const p of alive(s)) { p.gold -= s.ante; p.put = s.ante; s.pot += s.ante; p.offer = s.deck.splice(-OFFER); if (auto(p)) autopick(p, rnd); }
   s.deadline = now + T.deal;
   say(s, `${s.round}라운드. 각자 골드바 ${s.ante}개`, `Round ${s.round}. ${s.ante} gold each`);
 }
@@ -153,7 +153,7 @@ function move(s, i, op, now, n = 0) {
   } else throw err('지금은 할 수 없습니다.', 'You cannot do that now.');
   next(s, now);
 }
-function pay(s, p, to) { const n = to - p.paid; p.gold -= n; p.paid = to; s.pot += n; }
+function pay(s, p, to) { const n = to - p.paid; p.gold -= n; p.put += n; p.paid = to; s.pot += n; }
 
 const here = p => { p.away = false; p.misses = 0; };
 export function act(s, id, op, now, n = 0) {
@@ -242,7 +242,7 @@ export function view(s, id, now) {
     turn: s.todo[0] ?? -1, bet: s.bet, cap: s.cap, show: !!s.show, ko: s.ko, say: s.say, champ: s.champ, winner: s.winner,
     seats: s.seats.map((p, i) => {
       const open = p.bust || (s.show && !p.fold && ['reveal', 'over'].includes(s.phase)), all = p.cards ?? [];
-      return { name: p.name, bot: p.bot, gold: p.gold, kos: p.kos, out: p.out, away: p.away, gone: !!p.gone, stand: p.stand, fold: p.fold, bust: p.bust, win: p.win, paid: p.paid, last: p.last, ready: p.ready,
+      return { name: p.name, bot: p.bot, gold: p.gold, kos: p.kos, out: p.out, away: p.away, gone: !!p.gone, stand: p.stand, fold: p.fold, bust: p.bust, win: p.win, paid: p.paid, put: p.put || 0, last: p.last, ready: p.ready,
         cards: all.length || p.out || i === seat ? all.map((c, j) => (j && p.ready) || open || i === seat ? c : '?') : ['?', '?'], open, sum: open ? total(all) : p.ready ? total(all.slice(1)) : 0, ...(i === seat ? { mine: total(all), offer: p.offer?.length ?? 0 } : {}) };
     }),
     queue: s.queue.map(q => q.name), board: s.board.slice(0, 10).map(({ name, wins, kos }) => ({ name, wins, kos })),

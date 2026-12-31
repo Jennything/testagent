@@ -38,6 +38,53 @@ export function status(v) {
   const who = choosing(v).map(i => v.seats[i].name), names = who.join(', ');
   return who.length ? [`${names} 선택 중`, who.length > 1 ? 'Choosing' : `${names} is choosing`] : [v.say.ko, v.say.en];
 }
+/* ---------- effects ---------- */
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const mid = n => { const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+// Gold bars fly from one element to another, one after the other.
+export function fly(from, to, n) {
+  if (!from || !to || calm.matches || document.hidden) return;
+  const [ax, ay] = mid(from), [bx, by] = mid(to), size = Math.max(30, innerWidth * .032);
+  for (let i = 0; i < Math.min(n, 8); i++) {
+    const g = icon('gold', 'flying'); g.style.cssText = `left:${ax - size / 2}px;top:${ay - size / 3}px;width:${size}px`; document.body.append(g);
+    const x = bx - ax, y = by - ay;
+    g.animate([{ transform: 'none' }, { transform: `translate(${x / 2}px,${y / 2 - size * 1.6}px) scale(1.7)` }, { transform: `translate(${x}px,${y}px)` }], { duration: 750, delay: i * 110, easing: 'ease-in-out', fill: 'both' }).onfinish = () => g.remove();
+  }
+}
+// Compares two views and shows the gold that moved between them. spot(i) is where seat i keeps its gold.
+export function goldMoves(old, v, spot, pot) {
+  if (!old || !v.seats.length || !['pick', 'turn', 'bet', 'reveal'].includes(v.phase)) return;
+  const fresh = old.round !== v.round || !old.seats.length;
+  v.seats.forEach((p, i) => { const n = p.put - (fresh ? 0 : old.seats[i].put); if (n > 0) fly(spot(i), pot, n); });
+  if (v.phase === 'reveal' && (fresh || old.phase !== 'reveal')) setTimeout(() => v.seats.forEach((p, i) => p.win && fly(pot, spot(i), p.win)), 500);
+}
+// Square pixel confetti from points on the page; rain falls from the whole top edge.
+let paper = [], sheet;
+export function confetti(points, rain) {
+  if (calm.matches || document.hidden) return;
+  const u = Math.max(5, Math.round(innerWidth / 160)), add = (x, y, vx, vy, wait) => paper.push({ x, y, vx, vy, wait, s: u * (1 + Math.random()), c: ['#22e6ff', '#ff2fa8', '#ffc531', '#c9a6ff', '#aab1c0', '#7ff0cf'][Math.random() * 6 | 0], t: Math.random() * 6 }), k = innerHeight / 700;
+  for (const [x, y] of points) for (let i = 0; i < 70; i++) { const a = Math.random() * Math.PI * 2, f = (2 + Math.random() * 7) * k; add(x, y, Math.cos(a) * f, Math.sin(a) * f - 5 * k, 0); }
+  if (rain) for (let i = 0; i < 220; i++) add(Math.random() * innerWidth, -20, (Math.random() - .5) * 2, (2 + Math.random() * 3) * k, Math.random() * 200);
+  if (sheet) return;
+  sheet = document.body.appendChild(el('canvas', { class: 'confetti', 'aria-hidden': 'true' })); sheet.width = innerWidth; sheet.height = innerHeight;
+  const g = sheet.getContext('2d'); let was = performance.now();
+  requestAnimationFrame(function step(now) {
+    const d = Math.min(3, (now - was) / 16.7); was = now; g.clearRect(0, 0, sheet.width, sheet.height);
+    for (const p of paper) {
+      if ((p.wait -= d) > 0) continue;
+      p.vy = Math.min(p.vy + .16 * k * d, 5 * k); p.vx *= .985; p.x += p.vx * d; p.y += p.vy * d; p.t += .12 * d;
+      g.fillStyle = p.c; g.fillRect(p.x, p.y, p.s, Math.max(2, p.s * Math.abs(Math.cos(p.t))));
+    }
+    paper = paper.filter(p => p.y < sheet.height + 20);
+    if (paper.length) requestAnimationFrame(step); else { sheet.remove(); sheet = null; }
+  });
+}
+export const middle = mid;
+export const countdown = v => el('b', { class: 'px', 'data-count': v.deadline });
+export function tick(table) {
+  for (const i of document.querySelectorAll('[data-at]')) i.style.width = Math.min(100, table.left(+i.dataset.at) / +i.dataset.total * 100) + '%';
+  for (const i of document.querySelectorAll('[data-count]')) i.textContent = Math.max(1, Math.ceil(table.left(+i.dataset.count) / 1000));
+}
 // The one-word state of a seat, as everyone may see it.
 export function state(v, i) {
   const p = v.seats[i];

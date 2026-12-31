@@ -1,5 +1,5 @@
 import { room } from './art.js';
-import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, choosing, status, state, shown, FACES, RULES, Table, awake } from './common.js';
+import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, choosing, status, goldMoves, confetti, middle, countdown, tick as ticks, state, shown, FACES, RULES, Table, awake } from './common.js';
 
 const app = $('app'); let table, link, view, lost = '', pinned = false, qrArt;
 function makeQr() {
@@ -28,42 +28,45 @@ function lobby(v) {
 }
 // Long names shrink to stay on one line, below the QR code.
 const wide = s => [...s].reduce((n, c) => n + (c > '\u00ff' ? 1.1 : 1), 0);
-const ko = (by, out) => { const t = `${by} K.O. ${out}`; return el('div', { class: 'px ko-text', style: `font-size:${Math.min(3.6, 88 / wide(t)).toFixed(2)}rem` }, t); };
+const ko = (by, out) => { const t = `${by} K.O. ${out}`; return el('div', { class: 'px ko-text', id: 'pot', style: `font-size:${Math.min(3.6, 88 / wide(t)).toFixed(2)}rem` }, t); };
 function game(v) {
   const reveal = v.phase === 'reveal', busy = choosing(v);
   const by = v.seats.filter(p => p.win).map(p => p.name).join(' & ');
   return [
     el('div', { class: 'meta' }, px(`ROUND ${v.round}`), el('p', {}, `기본 골드바 ${v.ante}개 \u00b7 Entry ${v.ante} gold`)), joinBox(v),
     el('div', { class: 'pot' }, reveal && v.ko.length ? ko(by, v.ko.join(', '))
-      : [px(reveal ? 'WINNER TAKES ALL' : v.phase === 'bet' ? 'PLACE YOUR BETS' : v.phase === 'pick' ? 'PICK YOUR CARDS' : 'POT'), el('div', { class: 'px' }, icon('gold'), 'x' + (reveal ? v.pot + v.seats.reduce((n, p) => n + p.win, 0) : v.pot))]),
+      : [px(reveal ? 'WINNER TAKES ALL' : v.phase === 'bet' ? 'PLACE YOUR BETS' : v.phase === 'pick' ? 'PICK YOUR CARDS' : 'POT'), el('div', { class: 'px', id: 'pot' }, icon('gold'), 'x' + (reveal ? v.pot + v.seats.reduce((n, p) => n + p.win, 0) : v.pot))]),
     el('div', { class: 'row4' }, v.seats.map((p, i) => {
       const st = state(v, i), won = reveal && p.win;
       return el('section', { class: `pl${busy.includes(i) ? ' on' : ''}${won ? ' won' : ''}${p.out || p.bust || p.fold ? ' off' : ''}` },
-        el('div', { class: 'who' }, bear(i, true), el('div', {}, el('strong', {}, el('span', {}, p.name)), el('div', { class: 'own' }, p.gold ? bars(p.gold) : '\u00a0', isChamp(v, p) && icon('belt')))),
+        el('div', { class: 'who', 'data-seat': i }, bear(i, true), el('div', {}, el('strong', {}, el('span', {}, p.name)), el('div', { class: 'own' }, p.gold ? bars(p.gold) : '\u00a0', isChamp(v, p) && icon('belt')))),
         cards(p.cards, `${v.round}s${i}`),
+        p.put && !p.out ? el('div', { class: 'put' }, '건 골드 Bet', bars(p.put)) : null,
         el('div', { class: 'foot' }, px(shown(p)), st && el('span', { class: 'chip ' + st[1] }, st[0])),
         v.turn === i && v.phase === 'bet' && !p.bot && !p.away && el('div', { class: 'time' }, el('i', { 'data-at': v.deadline, 'data-total': 30000 })));
-    })), bar(...status(v))];
+    })), reveal ? bar(v.say.ko, ['다음 NEXT ', countdown(v)]) : bar(...status(v))];
 }
 function over(v) {
   const rank = v.seats.map((p, i) => ({ ...p, i })).sort((a, b) => (b.i === v.winner) - (a.i === v.winner) || b.gold - a.gold || b.kos - a.kos);
   return [el('h1', { class: 'title' }, 'CHAMPION: ' + rank[0].name.toUpperCase()),
     el('section', { class: 'final box' }, el('ol', {}, rank.map(p => el('li', {}, bear(p.i, true), el('span', { class: 'n' }, p.name), p.kos ? px(p.kos + 'KO') : null, p.gold ? bars(p.gold) : el('span', { class: 'chip bad' }, 'K.O.'))))),
-    el('section', { class: 'after' }, champion(v), el('h2', {}, 'LEADERBOARD', el('span', {}, '우승 W \u00b7 KO')), board(v.board, 4), joinBox(v)), bar(v.say.ko, v.say.en)];
+    el('section', { class: 'after' }, champion(v), el('h2', {}, 'LEADERBOARD', el('span', {}, '우승 W \u00b7 KO')), board(v.board, 4), joinBox(v)), bar(v.say.ko, ['다음 게임 NEXT GAME ', countdown(v)])];
 }
 // The rules button keeps the rules up until it is pressed again or a new game is dealt.
 function pin(on) { pinned = on; $('rules').textContent = on ? '룰 닫기 Close' : '룰 설명 Rules'; }
 function render(v) {
   if (pinned && view?.phase === 'lobby' && v.phase !== 'lobby') pin(false);
-  view = v;
+  const old = view; view = v;
   const late = v.phase === 'bet' ? [] : choosing(v).map(i => v.seats[i]).filter(p => !p.bot && !p.away).map(p => p.name).join(', ');
   $('skip').hidden = !late.length; $('skip').textContent = `${late} 건너뛰기 Skip`;
   app.replaceChildren(...(pinned ? () => howTo(bar(...FACES)) : v.phase === 'lobby' ? lobby : v.phase === 'over' ? over : game)(v)); tick();
+  if (pinned || !old || old.v === v.v) return;
+  const spot = i => document.querySelector(`[data-seat="${i}"]`);
+  goldMoves(old, v, spot, $('pot'));
+  if (v.phase === 'reveal' && old.phase !== 'reveal') confetti(v.seats.flatMap((p, i) => p.win ? [middle(spot(i))] : []));
+  if (v.phase === 'over' && old.phase !== 'over') confetti([], true);
 }
-function tick() {
-  if (!table) return;
-  for (const i of document.querySelectorAll('[data-at]')) i.style.width = Math.min(100, table.left(+i.dataset.at) / +i.dataset.total * 100) + '%';
-}
+function tick() { if (table) ticks(table); }
 setInterval(tick, 100);
 
 const c = $('room'), g = c.getContext('2d'); let drawn = 0;
