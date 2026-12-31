@@ -2,6 +2,6 @@
   "name": "teddy-blackjack",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "node dev.mjs", "test": "node --test server/engine.test.mjs" },
+  "scripts": { "dev": "node dev.mjs", "test": "node --test server/engine.test.mjs server/fist.test.mjs" },
   "dependencies": { "@netlify/blobs": "^11.1.15" }
 }

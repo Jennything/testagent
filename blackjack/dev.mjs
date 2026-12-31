@@ -8,6 +8,7 @@ const store = {
   async read(c) { await tick(); const r = mem.get(c); return r && { state: JSON.parse(r.json), tag: r.tag }; },
   async write(c, s, tag) { await tick(); if ((mem.get(c)?.tag ?? null) !== tag) return false; mem.set(c, { json: JSON.stringify(s), tag: String(Math.random()) }); return true; },
 };
+Object.assign(store, { async put(k, v) { await tick(); mem.set(k, JSON.stringify(v)); }, async get(k) { await tick(); return JSON.parse(mem.get(k) ?? 'null'); }, async drop(k) { mem.delete(k); } });
 const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 http.createServer(async (q, r) => {
   const url = new URL(q.url, 'http://localhost');

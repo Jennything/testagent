@@ -145,6 +145,6 @@ test('the shared table opens itself, and a reset keeps its address', async () =>
   const get = c => handle(new Request('http://x/api?t=' + c), store), post = b => handle(new Request('http://x/api', { method: 'POST', body: JSON.stringify({ t: 'TEDDY', ...b }) }), store).then(r => r.json());
   assert.equal((await get('TEDDY')).status, 200); assert.equal((await get('OTHER')).status, 404);
   const r = await Promise.all(['A', 'B', 'C'].map(name => post({ op: 'join', name }))); assert.equal(new Set(r.map(x => x.id)).size, 3);
-  const v = await (await get('TEDDY')).json(); assert.equal(v.queue.length, 3);
-  const z = await post({ op: 'reset' }); assert.equal(z.queue.length, 0); assert.ok(z.v > v.v);
+  const v = await (await get('TEDDY')).json(); assert.equal(v.lines.bj.length, 3);
+  const z = await post({ op: 'reset' }); assert.equal(z.lines.bj.length, 0); assert.ok(z.v > v.v);
 });

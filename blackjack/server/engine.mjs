@@ -1,3 +1,5 @@
+import { newFist, line, startFight, quit, inFight, viewFist } from './fist.mjs';
+
 // Survival blackjack: guests play each other for gold bars. Pure: the clock and the random source are passed in.
 export const SEATS = 4, GOLD = 5, ROUNDS = 10, OFFER = 4, DRAW = 3; // pick 2 of OFFER to start, 1 of DRAW to hit
 const DODGE = 80; // how often, in percent, a bot passes over a card that would give it 21
@@ -7,9 +9,11 @@ const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']
 
 const say = (s, ko, en) => { s.say = { ko, en }; };
 export function newTable(code) {
-  const s = { code, v: 1, phase: 'lobby', queue: [], seats: [], round: 0, first: 0, pot: 0, todo: [], bet: 0, deadline: 0, deck: [], ko: [], board: [], champ: null };
+  const s = { code, v: 1, phase: 'lobby', queue: [], seats: [], round: 0, first: 0, pot: 0, todo: [], bet: 0, deadline: 0, deck: [], ko: [], board: [], champ: null, fist: newFist() };
   say(s, '스캔해서 참가하세요', 'Scan to play'); return s;
 }
+// Tables saved before the second game existed.
+export function upgrade(s) { s.fist ??= newFist(); for (const q of s.queue) q.game ??= 'bj'; return s; }
 export function total(cards) {
   let sum = 0, aces = 0;
   for (const c of cards) { const r = c.slice(0, -1); if (r === 'A') { aces++; sum += 11; } else sum += +r || 10; }
@@ -26,21 +30,22 @@ function shuffled(rnd) {
 /* ---------- joining ---------- */
 export const clean = n => [...String(n ?? '').normalize('NFC').replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, 10).join('');
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
-const playing = s => !['lobby', 'over'].includes(s.phase);
+const playing = s => !['lobby', 'over', 'fight', 'fightover'].includes(s.phase); // a blackjack hand is on
 const err = (ko, en) => new Error(`${ko}\n${en}`);
 
-export function join(s, id, rawName) {
+// game: 'bj' for Last Bear Standing, 'tk' for Teddy Fist, '' while still choosing
+export function join(s, id, rawName, game = 'bj', look) {
   const name = clean(rawName);
   if (!name) throw err('닉네임을 입력하세요.', 'Enter a nickname.');
-  if (s.queue.some(q => q.id === id) || (playing(s) && s.seats.some(p => p.id === id && !p.out))) return;
-  if (s.queue.some(q => same(q.name, name)) || (playing(s) && s.seats.some(p => p.id !== id && !p.gone && same(p.name, name))) || BOTS.some(b => same(b[0], name)))
+  if (s.queue.some(q => q.id === id) || (playing(s) && s.seats.some(p => p.id === id && !p.out)) || inFight(s, id)) return;
+  if (s.queue.some(q => same(q.name, name)) || (playing(s) && s.seats.some(p => p.id !== id && !p.gone && same(p.name, name))) || (s.phase === 'fight' && s.fist.seats.some(p => p.id !== id && !p.gone && same(p.name, name))) || BOTS.some(b => same(b[0], name)))
     throw err('이미 쓰는 닉네임입니다.', 'That nickname is taken.');
   if (s.queue.length >= 30) throw err('대기 인원이 가득 찼습니다.', 'The line is full. Try again later.');
-  s.queue.push({ id, name });
+  s.queue.push({ id, name, game, ...(look ? { look } : {}) });
   if (s.phase === 'lobby') say(s, `${name} 입장!`, `${name} is in!`);
 }
 export function leave(s, id, now) {
-  s.queue = s.queue.filter(q => q.id !== id);
+  s.queue = s.queue.filter(q => q.id !== id); quit(s, id, now, record);
   const i = playing(s) ? s.seats.findIndex(p => p.id && p.id === id) : -1;
   if (i < 0) return;
   Object.assign(s.seats[i], { gone: true, away: true, id: '' });
@@ -48,8 +53,9 @@ export function leave(s, id, now) {
   if (s.todo[0] === i) s.deadline = now + T.bot;
 }
 export function start(s, id, now, rnd) {
-  if (s.phase !== 'lobby' || !s.queue.slice(0, SEATS).some(q => q.id === id)) return;
-  startGame(s, now, rnd);
+  const me = s.queue.find(q => q.id === id);
+  if (s.phase !== 'lobby' || !me?.game || !line(s, me.game).slice(0, SEATS).includes(me)) return;
+  if (me.game === 'tk') startFight(s, now, rnd); else startGame(s, now, rnd);
 }
 
 /* ---------- rounds ---------- */
@@ -61,7 +67,8 @@ const live = s => s.seats.filter(inHand);
 const around = (s, from, ok) => s.seats.map((_, i) => (from + i) % s.seats.length).filter(i => ok(s.seats[i]));
 
 function startGame(s, now, rnd) {
-  s.seats = s.queue.splice(0, SEATS).map(q => ({ ...q, bot: false }));
+  const who = line(s, 'bj').slice(0, SEATS); s.queue = s.queue.filter(q => !who.includes(q));
+  s.seats = who.map(({ id, name }) => ({ id, name, bot: false }));
   for (const [name, style] of BOTS) if (s.seats.length < SEATS) s.seats.push({ id: '', name, style, bot: true });
   for (const p of s.seats) Object.assign(p, { gold: GOLD, kos: 0, out: false, away: false, misses: 0 });
   Object.assign(s, { round: 0, pot: 0, first: rnd(SEATS) });
@@ -223,23 +230,31 @@ function think(s, p, rnd) {
 function leaders(s) {
   const a = alive(s), top = Math.max(...a.map(p => p.gold)); return a.filter(p => p.gold === top);
 }
+// Adds a finished game to a leaderboard and returns the new holder of its belt.
+export function record(t, seats, winner, now) {
+  const w = seats[winner], kept = t.champ && same(t.champ.name, w.name) && t.champ.bot === w.bot;
+  for (const p of seats) if (!p.bot) {
+    let b = t.board.find(b => same(b.name, p.name));
+    if (!b) t.board.push(b = { name: p.name, wins: 0, kos: 0, at: now });
+    b.kos += p.kos; if (p === w) { b.wins++; b.at = now; }
+  }
+  t.board.sort((a, b) => b.wins - a.wins || b.kos - a.kos || a.at - b.at); t.board.length = Math.min(100, t.board.length);
+  return { name: w.name, bot: w.bot, streak: kept ? t.champ.streak + 1 : 0 };
+}
 function finish(s, now) {
   const w = leaders(s).sort((a, b) => b.kos - a.kos)[0];
   s.phase = 'over'; s.deadline = now + T.over; s.pot = 0; s.winner = s.seats.indexOf(w);
-  const kept = s.champ && same(s.champ.name, w.name) && s.champ.bot === w.bot;
-  s.champ = { name: w.name, bot: w.bot, streak: kept ? s.champ.streak + 1 : 0 };
-  for (const p of s.seats) if (!p.bot) {
-    let b = s.board.find(b => same(b.name, p.name));
-    if (!b) s.board.push(b = { name: p.name, wins: 0, kos: 0, at: now });
-    b.kos += p.kos; if (p === w) { b.wins++; b.at = now; }
-  }
-  s.board.sort((a, b) => b.wins - a.wins || b.kos - a.kos || a.at - b.at); s.board.length = Math.min(100, s.board.length);
+  s.champ = record(s, s.seats, s.winner, now); const kept = s.champ.streak > 0;
   if (kept) say(s, `${w.name} 벨트 방어 ${s.champ.streak}회!`, `${w.name} keeps the belt!`); else say(s, `새 챔피언 ${w.name}!`, `${w.name} is the new champion!`);
 }
 
 // Moves the table on if its timer has run out. Returns true if anything changed.
 export function advance(s, now, rnd) {
   if (s.phase === 'lobby') return false;
+  if (s.phase.startsWith('fight')) {
+    if (now < s.deadline) return false;
+    s.phase = 'lobby'; s.fist.seats = []; say(s, '스캔해서 참가하세요', 'Scan to play'); return true;
+  }
   if (untimed(s) || s.seats.some(p => picking(s, p)) || now < s.deadline) return false;
   step(s, now, rnd);
   // Once every guest is out of the hand the bots finish it at once, so nobody sits and watches.
@@ -270,7 +285,7 @@ export function view(s, id, now) {
       return { name: p.name, bot: p.bot, gold: p.gold, kos: p.kos, out: p.out, away: p.away, gone: !!p.gone, stand: p.stand, fold: p.fold, bust: p.bust, win: p.win, back: p.back || 0, paid: p.paid, put: p.put || 0, last: p.last, ready: p.ready,
         cards: all.length || p.out || i === seat ? all.map((c, j) => (j && p.ready) || open || i === seat ? c : '?') : ['?', '?'], open, sum: open ? total(all) : p.ready ? total(all.slice(1)) : 0, ...(i === seat ? { mine: total(all), offer: p.offer?.length ?? 0, max: s.phase === 'bet' && s.todo[0] === i ? most(s, i) : 0 } : {}) };
     }),
-    queue: s.queue.map(q => q.name), board: s.board.slice(0, 10).map(({ name, wins, kos }) => ({ name, wins, kos })),
-    you: id ? { seat, queue: s.queue.findIndex(q => q.id === id) } : null,
+    lines: { bj: line(s, 'bj').map(q => ({ name: q.name })), tk: line(s, 'tk').map(q => ({ name: q.name, look: q.look })), '': line(s, '').map(q => ({ name: q.name })) }, fist: viewFist(s, id), board: s.board.slice(0, 10).map(({ name, wins, kos }) => ({ name, wins, kos })),
+    you: id ? { seat, game: s.queue.find(q => q.id === id)?.game ?? null, queue: line(s, s.queue.find(q => q.id === id)?.game).findIndex(q => q.id === id) } : null,
   };
 }

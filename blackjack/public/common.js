@@ -1,3 +1,4 @@
+import { MOVES as SKILL } from './fist-engine.js';
 import { card, head, gold, belt, SEAT, SKIN } from './art.js';
 
 export const $ = id => document.getElementById(id);
@@ -113,6 +114,8 @@ export const RULES = [
   [() => icon('belt', 'large'), 'K.O.', '골드바가 0이면 K.O. 끝까지 남으면 챔피언 벨트!', 'No gold, you are K.O. Last one standing wins the belt!'],
 ];
 
+export const MOVES = [['upper', '펀치 3번', 'PUNCH x3'], ['rush', '\u2192 \u2192 펀치', 'Forward twice, PUNCH'], ['ball', '\u2193 \u2192 펀치', 'Down, forward, PUNCH'], ['sweep', '\u2193 + 킥', 'Down + KICK'], ['dive', '점프하고 킥', 'JUMP, then KICK'], ['super', '게이지가 차면 펀치 + 킥 같이', 'Full gauge: PUNCH + KICK']].map(([m, ko, en]) => ({ pose: SKILL[m].pose, name: SKILL[m].name, ko, en }));
+
 /* ---------- talking to the table ---------- */
 export class Table {
   constructor(code, id, onView, onDown) { Object.assign(this, { code, id, onView, onDown, v: 0, skew: 0, fails: 0 }); }
@@ -137,7 +140,7 @@ export class Table {
       if (this.stopped) return;
       if (!document.hidden) { try { await this.poll(); } catch { if (++this.fails === 3) this.onDown('offline'); } }
       const p = this.last?.phase;
-      this.timer = setTimeout(loop, document.hidden ? 1000 : p === 'over' || p === 'lobby' ? idle : busy);
+      this.timer = setTimeout(loop, document.hidden ? 1000 : ['over', 'lobby', 'fight', 'fightover'].includes(p) ? idle : busy);
     };
     loop();
   }
