@@ -41,6 +41,12 @@ export function state(v, i) {
   return v.phase === 'bet' && p.last ? [p.last, p.last === 'RAISE' ? 'win' : ''] : p.stand ? ['STAND', ''] : p.last ? [p.last, ''] : null;
 }
 export const shown = p => !p.cards.length ? '' : p.open ? p.sum : `${p.sum} + ?`;
+// What a lettered card counts for in this hand; an ace is 11 until that would go over 21.
+export function worth(hand) {
+  let sum = hand.reduce((n, c) => n + (c[0] === 'A' ? 11 : +c.slice(0, -1) || 10), 0);
+  return hand.map(c => { if (c[0] === 'A') { if (sum <= 21) return 11; sum -= 10; return 1; } return /^[JQK]/.test(c) ? 10 : 0; });
+}
+export const FACES = ['J \u00b7 Q \u00b7 K = 10,  A = 1 또는 11', 'A = 1 or 11'];
 export const RULES = [
   [() => cards(['?', '8H'], 'r1'), 'DEAL', '골드바 5개로 시작. 매 판 1개 이상 내고 카드 2장! 1장은 나만 봐요.', 'Start with 5 gold. Pay in, get 2 cards, one secret.'],
   [() => cards(['KS', '7D', '9C'], 'r2'), 'HIT/STAND', '차례대로 한 장 더 받거나 멈춰요. 21을 넘으면 이번 판 탈락!', 'Take a card or stop. Over 21 and you lose the round.'],

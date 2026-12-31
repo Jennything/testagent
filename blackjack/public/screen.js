@@ -1,7 +1,7 @@
 import { room } from './art.js';
-import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, state, shown, RULES, Table, awake } from './common.js';
+import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, state, shown, FACES, RULES, Table, awake } from './common.js';
 
-const app = $('app'); let table, link, view, lost = '', rules = false, pinned = false, qrArt;
+const app = $('app'); let table, link, view, lost = '', pinned = false, qrArt;
 function makeQr() {
   const q = qrcode(0, 'M'); q.addData(link); q.make();
   const n = q.getModuleCount(), c = document.createElement('canvas'), g = c.getContext('2d');
@@ -17,7 +17,6 @@ const howTo = foot => [el('h1', { class: 'title' }, 'HOW TO PLAY ', el('span', {
     el('div', { class: 'steps' }, RULES.map(([pic, t, ko, en], i) => el('div', {}, el('div', { class: 'pic' }, pic()), px(`${i + 1} ${t}`), el('b', {}, ko), el('p', {}, en)))),
     foot];
 function lobby(v) {
-  if (rules && !v.startAt) return howTo(bar('휴대폰으로 스캔하면 바로 참가', 'The QR code is coming right back'));
   const names = v.queue.slice(0, 4), extra = v.queue.length - 4;
   return [el('h1', { class: 'title' }, 'LAST BEAR STANDING'),
     el('section', { class: 'scan box' }, qr(), '스캔해서 참가 ', el('br'), 'Scan to play', el('small', {}, `CODE ${v.code}`)),
@@ -43,7 +42,7 @@ function game(v) {
         el('div', { class: 'who' }, bear(i, true), el('div', {}, el('strong', {}, el('span', {}, p.name)), el('div', { class: 'own' }, p.gold ? bars(p.gold) : '\u00a0', isChamp(v, p) && icon('belt')))),
         cards(p.cards, `${v.round}s${i}`),
         el('div', { class: 'foot' }, px(shown(p)), st && el('span', { class: 'chip ' + st[1] }, st[0])),
-        v.turn === i && !p.bot && !p.away && el('div', { class: 'time' }, el('i', { 'data-at': v.deadline, 'data-total': 15000 })));
+        v.turn === i && v.phase === 'bet' && !p.bot && !p.away && el('div', { class: 'time' }, el('i', { 'data-at': v.deadline, 'data-total': 15000 })));
     })), bar(v.say.ko, v.say.en)];
 }
 function over(v) {
@@ -56,7 +55,9 @@ function over(v) {
 function pin(on) { pinned = on; $('rules').textContent = on ? '룰 닫기 Close' : '룰 설명 Rules'; }
 function render(v) {
   if (pinned && view?.phase === 'lobby' && v.phase !== 'lobby') pin(false);
-  view = v; app.replaceChildren(...(pinned ? () => howTo(bar(v.say.ko, v.say.en)) : v.phase === 'lobby' ? lobby : v.phase === 'over' ? over : game)(v)); tick();
+  view = v; const p = v.seats[v.turn];
+  $('skip').hidden = !(v.phase === 'turn' && p && !p.bot && !p.away); if (p) $('skip').textContent = `${p.name} 건너뛰기 Skip`;
+  app.replaceChildren(...(pinned ? () => howTo(bar(...FACES)) : v.phase === 'lobby' ? lobby : v.phase === 'over' ? over : game)(v)); tick();
 }
 function tick() {
   if (!table) return;
@@ -64,8 +65,6 @@ function tick() {
   for (const i of document.querySelectorAll('[data-count]')) i.textContent = Math.ceil(table.left(+i.dataset.count) / 1000);
 }
 setInterval(tick, 100);
-// While nobody has sat down, the lobby takes turns with the rules: 14 s QR, 12 s rules.
-setInterval(() => { const r = view?.phase === 'lobby' && !view.queue.length && Date.now() / 1000 % 26 > 14; if (r !== rules) { rules = r; if (view?.phase === 'lobby') render(view); } }, 500);
 
 const c = $('room'), g = c.getContext('2d'); let drawn = 0;
 function draw(now) {
@@ -92,6 +91,7 @@ async function open(fresh) {
   });
   table.run(800, 1500); awake();
 }
+$('skip').onclick = () => table.send({ op: 'skip' }).catch(() => {});
 $('new').onclick = () => { if (confirm('초기화할까요? 진행 중인 게임, 리더보드, 벨트가 사라지고 게스트는 새 QR을 스캔해야 합니다.\nReset? The game, leaderboard and belt start over with a new QR code.')) open(true).catch(fail); };
 $('rules').onclick = () => { if (view) { pin(!pinned); render(view); } };
 let mouse; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouse); mouse = setTimeout(() => document.body.classList.remove('mouse'), 2500); });

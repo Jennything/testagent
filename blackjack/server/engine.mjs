@@ -44,7 +44,7 @@ export function leave(s, id, now) {
   const i = playing(s) ? s.seats.findIndex(p => p.id && p.id === id) : -1;
   if (i < 0) return;
   Object.assign(s.seats[i], { gone: true, away: true, id: '' });
-  if (s.todo[0] === i) s.deadline = Math.min(s.deadline, now + T.bot);
+  if (s.todo[0] === i) s.deadline = now + T.bot;
 }
 export function start(s, id, now) {
   if (s.phase !== 'lobby' || s.startAt || !s.queue.slice(0, SEATS).some(q => q.id === id)) return;
@@ -75,7 +75,9 @@ function openRound(s, now, rnd) {
   s.deadline = now + T.deal;
   say(s, `${s.round}라운드. 각자 골드바 ${s.ante}개`, `Round ${s.round}. ${s.ante} gold each`);
 }
-function ask(s, now) { s.deadline = now + (auto(s.seats[s.todo[0]]) ? T.bot : T.turn); }
+// Guests take as long as they like to hit or stand; only betting is timed.
+const untimed = s => s.phase === 'turn' && !auto(s.seats[s.todo[0]]);
+function ask(s, now) { s.deadline = untimed(s) ? 0 : now + (auto(s.seats[s.todo[0]]) ? T.bot : T.turn); }
 function lap(s, now) {
   s.phase = 'turn'; s.todo = around(s, s.first, p => inHand(p) && !p.stand);
   if (!s.todo.length) return showdown(s, now);
@@ -142,7 +144,12 @@ export function act(s, id, op, now) {
 export function back(s, id, now) {
   const i = s.seats.findIndex(p => p.id && p.id === id), p = s.seats[i];
   if (!p?.away) return;
-  here(p); if (s.todo[0] === i) s.deadline = now + T.turn;
+  here(p); if (s.todo[0] === i) ask(s, now);
+}
+// The host's way past a guest who has walked off: a bot plays for them until they tap back in.
+export function skip(s, now) {
+  if (!untimed(s)) throw err('건너뛸 차례가 아닙니다.', 'Nobody to skip.');
+  s.seats[s.todo[0]].away = true; ask(s, now);
 }
 // Bots use their own cards and what is face up, nothing else.
 function think(s, p, rnd) {
@@ -179,18 +186,23 @@ function finish(s, now) {
 // Moves the table on if its timer has run out. Returns true if anything changed.
 export function advance(s, now, rnd) {
   if (s.phase === 'lobby') { if (!s.startAt || now < s.startAt) return false; startGame(s, now, rnd); return true; }
-  if (now < s.deadline) return false;
+  if (untimed(s) || now < s.deadline) return false;
+  step(s, now, rnd);
+  // Once every guest is out of the hand the bots finish it at once, so nobody sits and watches.
+  while (['turn', 'bet'].includes(s.phase) && !live(s).some(p => !p.bot && !p.gone)) step(s, now, rnd);
+  return true;
+}
+function step(s, now, rnd) {
   if (s.phase === 'deal') lap(s, now);
   else if (s.phase === 'turn' || s.phase === 'bet') {
     const i = s.todo[0], p = s.seats[i];
     if (auto(p)) move(s, i, think(s, p, rnd), now);
-    else { if (++p.misses > 1) p.away = true; move(s, i, s.phase === 'turn' ? 'stand' : p.paid < s.bet ? 'fold' : 'check', now); }
+    else { if (++p.misses > 1) p.away = true; move(s, i, p.paid < s.bet ? 'fold' : 'check', now); }
   } else if (s.phase === 'reveal') {
     const people = s.seats.some(p => !p.bot && !p.gone && !p.out);
     // Past the last round a tie for first plays on until someone leads.
     if (alive(s).length === 1 || !people || (s.round >= ROUNDS && (leaders(s).length === 1 || s.round >= ROUNDS + 5))) finish(s, now); else openRound(s, now, rnd);
   } else { Object.assign(s, { phase: 'lobby', seats: [], deck: [], ko: [], todo: [] }); say(s, '스캔해서 참가하세요', 'Scan to play'); }
-  return true;
 }
 
 // What a client may see. A face-down card goes only to the phone that holds it, so the big screen can never leak it.

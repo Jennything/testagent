@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { newTable, join, leave, start, back, act, advance, view } from './engine.mjs';
+import { newTable, join, leave, start, back, skip, act, advance, view } from './engine.mjs';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -35,6 +35,7 @@ export async function handle(req, store) {
       else if (body.op === 'leave') leave(s, id, now);
       else if (body.op === 'start') start(s, id, now);
       else if (body.op === 'back') back(s, id, now);
+      else if (body.op === 'skip') skip(s, now);
       else if (body.op) act(s, id, body.op, now);
     } catch (e) { return json({ error: e.message }, 409); }
     if (JSON.stringify(s) !== before) {

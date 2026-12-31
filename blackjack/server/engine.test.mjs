@@ -56,11 +56,22 @@ test('illegal input is refused', () => {
   for (const [id, op] of [['id1', 'hit'], ['', 'hit'], ['id0', 'raise'], ['id0', 'constructor']]) assert.throws(() => G.act(s, id, op, 0));
   const q = G.newTable('X'); G.join(q, 'a', '  Jen\n '); assert.equal(q.queue[0].name, 'Jen'); for (const n of ['jen', ' ', 'mochi']) assert.throws(() => G.join(q, 'b', n));
 });
-test('two missed turns mark a guest away; tapping back returns control', () => {
+test('hit or stand is never timed; betting is, and two misses mark a guest away', () => {
   const s = hands(game(1), ['5S', '6S'], ['KH', '9H'], ['KD', '9D'], ['KC', '9C']), p = s.seats[0];
-  G.advance(s, s.deadline, zero); assert.equal(p.away, false); assert.ok(p.stand);
-  while (s.todo[0] !== 0) G.advance(s, s.deadline, () => 99);
-  G.advance(s, s.deadline, zero); assert.equal(p.away, true); G.back(s, 'id0', 0); assert.equal(p.away, false);
+  assert.equal(G.advance(s, 1e15, zero), false); assert.equal(s.todo[0], 0);
+  p.stand = true; s.phase = 'bet'; s.todo = [0, 1, 2, 3]; s.deadline = 100; s.cap = 1; for (const o of s.seats) o.paid = 0;
+  G.advance(s, 100, zero); assert.equal(p.misses, 1); assert.equal(p.away, false);
+  s.phase = 'bet'; s.todo = [0, 1]; s.deadline = 100; G.advance(s, 100, zero); assert.equal(p.away, true); G.back(s, 'id0', 0); assert.equal(p.away, false);
+});
+test('the host can skip a guest who left; tapping back returns control', () => {
+  const s = hands(game(2), ['5S', '6S'], ['KH', '9H'], ['KD', '9D'], ['KC', '9C']);
+  G.skip(s, 0); assert.ok(s.seats[0].away); G.back(s, 'id0', 0); assert.equal(G.advance(s, 1e15, zero), false);
+  G.skip(s, 0); assert.ok(G.advance(s, 1e15, zero)); assert.equal(s.todo[0], 1); go(s, 'stand'); assert.throws(() => G.skip(s, 0), /Nobody/);
+});
+test('when the guests are out, the bots finish the hand at once and a K.O. ends the game', () => {
+  const s = game(1); s.seats[0].gold = 0; hands(s, ['KS', '6S'], ['5H', '2H'], ['KD', '8D'], ['KC', '7C']); s.deck.push('KH');
+  go(s, 'hit'); assert.ok(s.seats[0].bust); G.advance(s, s.deadline, randomInt); assert.equal(s.phase, 'reveal'); assert.deepEqual(s.ko, ['P0']);
+  G.advance(s, s.deadline, randomInt); assert.equal(s.phase, 'over');
 });
 test('1000 random games end, and gold is never created or lost', () => {
   let rounds = 0, botWins = 0;
@@ -69,6 +80,7 @@ test('1000 random games end, and gold is never created or lost', () => {
     while (s.phase !== 'over') {
       const p = s.seats[s.todo[0]];
       if (p?.id && randomInt(6)) { try { G.act(s, p.id, ['hit', 'stand', 'check', 'call', 'raise', 'fold'][randomInt(6)], t); } catch (e) { assert.match(e.message, /cannot/); } }
+      else if (p?.id && !p.away && s.phase === 'turn') G.skip(s, t);
       else { t = Math.max(t, s.deadline); G.advance(s, t, randomInt); }
       if (g % 40 === 0 && s.round === 2) G.leave(s, 'id0', t);
       if (s.phase !== 'over') assert.equal(gold(s), 20); assert.ok(s.seats.every(p => p.gold >= 0)); assert.ok(++steps < 3000);

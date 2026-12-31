@@ -1,5 +1,5 @@
 import { room } from './art.js';
-import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, state, shown, RULES, Table, awake } from './common.js';
+import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, state, shown, worth, FACES, RULES, Table, awake } from './common.js';
 
 const app = $('app'), code = (new URLSearchParams(location.search).get('t') || '').toUpperCase();
 let saved = {}, table, sigNow = '', turnKey = '', sending = false, showRules = false;
@@ -25,6 +25,7 @@ const leaderboard = (v, mine) => el('section', { class: 'box' }, el('h2', {}, 'L
 
 const rules = () => [el('h1', {}, 'HOW TO PLAY'), el('p', { class: 'center sub' }, '게임 방법'),
   RULES.map(([pic, , ko, en]) => el('div', { class: 'rule' }, el('div', {}, pic()), el('div', {}, el('b', {}, ko), el('p', {}, en)))),
+  el('p', { class: 'box center' }, both(FACES[0], 'J, Q, K count 10. ' + FACES[1])),
   el('div', { class: 'btns' }, btn('GOT IT', '알겠어요', () => { showRules = false; save({ rules: 1 }); redraw(); scrollTo(0, 0); }, 'wide'))].map((n, i, a) => { if (i === a.length - 1) n.classList.add('stick'); return n; });
 function join(v) {
   const input = el('input', { id: 'name', maxlength: 10, autocomplete: 'nickname', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'go', required: true, value: saved.name || '' }), hero = bear(-1);
@@ -49,7 +50,7 @@ function waiting(v) {
     el('div', { class: 'potbar' }, el('div', {}, el('em', {}, v.say.ko), v.say.en), px(`R${v.round}`)), rulesLink(), leaveLink()];
 }
 function game(v) {
-  const me = v.you.seat, p = v.seats[me], mine = v.turn === me, st = state(v, me), n = p.cards.length;
+  const me = v.you.seat, p = v.seats[me], pts = worth(p.cards), mine = v.turn === me, st = state(v, me), n = p.cards.length;
   let acts = [], note = null;
   if (p.out) { note = both('K.O.! 골드바를 모두 잃었습니다.', 'You are out of gold.'); acts = [v.you.queue >= 0 ? el('p', { class: 'wide box center' }, both('다음 게임에 참가합니다.', 'You are in the next game.')) : btn('REMATCH', '다음 게임 참가', { op: 'join', name: p.name }, 'wide')]; }
   else if (p.away) { note = both('자리 비움. 봇이 대신 플레이 중입니다.', 'You were away. A bot is playing for you.'); acts = [btn("I'M BACK", '다시 플레이', { op: 'back' }, 'wide')]; }
@@ -64,10 +65,10 @@ function game(v) {
     el('div', { class: 'potbar', role: 'status' }, el('div', {}, mine ? [el('em', {}, '내 차례'), 'YOUR TURN'] : [el('em', {}, v.say.ko), v.say.en]), el('span', {}, icon('gold'), px(' x' + (v.phase === 'reveal' ? v.pot + v.seats.reduce((n, o) => n + o.win, 0) : v.pot)))),
     el('section', { class: 'me', 'aria-label': 'Your hand' },
       v.phase === 'reveal' && v.ko.includes(p.name) ? el('p', { class: 'px ko-text' }, 'K.O.!') : null,
-      n && !(p.out && v.phase !== 'reveal') ? el('div', { class: `hand ${n > 4 ? 'many' : 'n' + n}` }, p.cards.map((c, i) => el('figure', { class: i ? '' : 'secret' }, cards([c], `${v.round}m${i}`), el('figcaption', {}, i ? ['공개', el('br'), 'Open'] : p.open ? ['공개됨', el('br'), 'Shown'] : ['나만 봄', el('br'), 'Secret'])))) : null,
+      n && !(p.out && v.phase !== 'reveal') ? el('div', { class: `hand ${n > 4 ? 'many' : 'n' + n}` }, p.cards.map((c, i) => el('figure', { class: i ? '' : 'secret' }, el('div', { class: 'face' }, cards([c], `${v.round}m${i}`), pts[i] ? px('=' + pts[i], 'pts') : null), el('figcaption', {}, i ? ['공개', el('br'), 'Open'] : p.open ? ['공개됨', el('br'), 'Shown'] : ['나만 봄', el('br'), 'Secret'])))) : null,
       note && el('p', {}, note),
       !p.out && el('div', { class: 'stat' }, px(p.mine, 'tot'), el('div', {}, '내 골드바 \u00b7 Mine', el('br'), bars(p.gold)), st && st[1] !== 'go' && el('span', { class: 'chip ' + st[1] }, st[0]))),
-    mine && !p.away && el('div', { class: 'time', 'aria-hidden': 'true' }, el('i', { 'data-at': v.deadline, 'data-total': 15000 })),
+    mine && !p.away && v.phase === 'bet' && el('div', { class: 'time', 'aria-hidden': 'true' }, el('i', { 'data-at': v.deadline, 'data-total': 15000 })),
     el('div', { class: 'btns' }, acts)];
 }
 function over(v) {
