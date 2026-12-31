@@ -4,7 +4,7 @@ Survival blackjack for a party: up to four guests play each other from their pho
 
 - `/screen` is the projector view. It opens a table and shows the QR code. Guests scan it and enter a nickname.
 - Everyone starts with 5 gold. Each round: pay in, pick two cards and show one, hit or stand in turn, bet after each lap. Closest to 21 takes the pot. No gold means K.O.; the last one standing wins the belt.
-- Entry is 1 gold, then 2 from round 4 and 3 from round 7. After round 10 the most gold wins.
+- Entry is always 1 gold. In round 1 a bet is one bar; from round 2 players bet any amount or go all in. An all-in player wins only what they matched; the rest is a side pot. After round 10 the most gold wins.
 
 The rules live in `server/engine.mjs`, the API in `server/api.mjs`. The server never sends a face-down card to anyone but its owner.
 

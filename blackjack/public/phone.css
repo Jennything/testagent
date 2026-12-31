@@ -33,6 +33,7 @@ button.tap { width: auto; min-height: 0; padding: 0; background: none; box-shado
 .ko-text { font-size: 26px; line-height: 1.4; }
 #toast { position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); width: min(90vw, 420px); background: var(--ink); color: #fff; padding: 14px; text-align: center; z-index: 3; white-space: pre-line; } #toast:empty { display: none; }
 #down { position: fixed; inset: 0 0 auto; background: var(--ink); color: #fff; text-align: center; padding: 8px; z-index: 3; }
+.raise { display: flex; gap: 10px; } .raise .opt { flex: 1; } button.step { width: 52px; min-height: 0; padding: 0; font-size: 24px; flex: none; } .pair { display: grid; gap: 12px; } .pair.two { grid-template-columns: 1fr 1fr; } button.hot { background: var(--hot); color: #fff; } .opt b { white-space: nowrap; }
 /* Waiting room */
 .line { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 0; padding: 0; } .line li { padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .line .px { font-size: 12px; margin-right: 8px; } .line .mine { background: var(--cyan); }
 .now { --ic: 18px; } .now .px { font-size: 12px; }

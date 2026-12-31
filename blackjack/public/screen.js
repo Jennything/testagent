@@ -33,7 +33,7 @@ function game(v) {
   const reveal = v.phase === 'reveal', busy = choosing(v);
   const by = v.seats.filter(p => p.win).map(p => p.name).join(' & ');
   return [
-    el('div', { class: 'meta' }, px(`ROUND ${v.round}`), el('p', {}, `기본 골드바 ${v.ante}개 \u00b7 Entry ${v.ante} gold`)), joinBox(v),
+    el('div', { class: 'meta' }, px(`ROUND ${v.round}`), el('p', {}, v.round === 1 ? '베팅 1개까지 \u00b7 Bet up to 1' : '베팅 자유, 올인 가능 \u00b7 No limit')), joinBox(v),
     el('div', { class: 'pot' }, reveal && v.ko.length ? ko(by, v.ko.join(', '))
       : [px(reveal ? 'WINNER TAKES ALL' : v.phase === 'bet' ? 'PLACE YOUR BETS' : v.phase === 'pick' ? 'PICK YOUR CARDS' : 'POT'), el('div', { class: 'px', id: 'pot' }, icon('gold'), 'x' + (reveal ? v.pot + v.seats.reduce((n, p) => n + p.win, 0) : v.pot))]),
     el('div', { class: 'row4' }, v.seats.map((p, i) => {

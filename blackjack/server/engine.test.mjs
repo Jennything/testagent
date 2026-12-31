@@ -18,9 +18,9 @@ test('bots fill empty seats; a fifth guest waits', () => {
 });
 test('lap, then betting, then showdown: closest to 21 takes all', () => {
   const s = hands(game(), ['KS', '9S'], ['KH', 'QH'], ['KD', '8D'], ['KC', '7C']);
-  go(s, 'stand', 'stand', 'stand', 'stand'); assert.equal(s.phase, 'bet');
+  s.round = 2; go(s, 'stand', 'stand', 'stand', 'stand'); assert.equal(s.phase, 'bet');
   go(s, 'raise', 'call', 'fold', 'raise'); assert.equal(s.bet, 2); assert.deepEqual(s.todo, [0, 1], 'folded seat is skipped');
-  assert.throws(() => go(s, 'raise'), /cannot/); assert.throws(() => go(s, 'check'), /cannot/);
+  assert.throws(() => go(s, 'check'), /cannot/);
   go(s, 'call', 'call'); assert.equal(s.phase, 'reveal'); assert.equal(s.seats[1].win, 10); assert.equal(s.seats[1].gold, 12); assert.equal(gold(s), 20);
 });
 test('ties split and an odd bar rides on; last one in wins unseen', () => {
@@ -34,10 +34,23 @@ test('over 21 is out at once and face up; hitting continues lap by lap', () => {
   go(s, 'hit'); assert.ok(s.seats[0].bust); assert.equal(G.view(s, 'id1', 0).seats[0].cards[0], 'KS');
   go(s, 'hit', 'stand', 'stand'); assert.equal(s.phase, 'bet'); go(s, 'check', 'check', 'check'); assert.equal(s.phase, 'turn'); assert.deepEqual(s.todo, [1]);
 });
-test('raises are capped by the poorest player; running out is a K.O.', () => {
-  const s = game(); s.seats[0].gold = 0; s.seats[1].gold = 1; hands(s, ['KS', '5S'], ['KH', '5H'], ['KD', 'QD'], ['KC', '7C']);
-  go(s, 'stand', 'stand', 'stand', 'stand'); assert.equal(s.phase, 'reveal', 'nobody can bet, so straight to showdown');
-  assert.deepEqual(s.ko, ['P0']); assert.equal(s.seats[2].kos, 1); G.join(s, 'id0', 'P0'); assert.equal(s.queue.length, 1, 'a knocked-out guest can queue again');
+test('round 1 bets one bar at most; later any amount, up to what someone else could match', () => {
+  const at = r => { const s = hands(game(), ['KS', '9S'], ['KH', 'QH'], ['KD', '8D'], ['KC', '7C']); s.round = r; go(s, 'stand', 'stand', 'stand', 'stand'); return s; };
+  let s = at(1); assert.equal(G.view(s, 'id0', 0).seats[0].max, 1); assert.throws(() => G.act(s, 'id0', 'raise', 0, 2)); go(s, 'raise'); assert.throws(() => go(s, 'raise'));
+  s = at(2); s.seats[0].gold = 9; assert.equal(G.view(s, 'id0', 0).seats[0].max, 4); for (const n of [5, 0, -1, 1.5, '2']) assert.throws(() => G.act(s, 'id0', 'raise', 0, n)); G.act(s, 'id0', 'raise', 0, 3); assert.equal(s.seats[0].gold, 6); assert.equal(s.bet, 3);
+  assert.equal(G.view(s, 'id2', 0).seats[1].max, undefined);
+});
+test('all in: a short stack wins only what it matched, the rest is a side pot, unmatched gold goes back', () => {
+  const s = hands(game(), ['KS', 'QS'], ['KH', '9H'], ['KD', '8D'], ['KC', '7C']); s.round = 2; [1, 6, 9, 0].forEach((g, i) => s.seats[i].gold = g); s.seats[3].fold = true; const sum = gold(s);
+  go(s, 'stand', 'stand', 'stand'); go(s, 'raise'); assert.equal(s.seats[0].last, 'ALL IN'); G.act(s, 'id1', 'raise', 0, 5); assert.equal(s.seats[1].gold, 0); go(s, 'call'); assert.equal(s.phase, 'reveal');
+  assert.deepEqual(s.seats.map(p => p.win), [7, 10, 0, 0]); assert.equal(s.seats[2].gold, 3); assert.equal(gold(s), sum); assert.deepEqual(s.ko, ['P3']); assert.equal(s.seats[0].kos, 1);
+  const u = hands(game(), ['KS', '6S'], ['KH', '9H'], ['KD', '8D'], ['KC', '7C']); u.round = 2; [6, 2, 6, 6].forEach((g, i) => u.seats[i].gold = g);
+  go(u, 'stand', 'stand', 'stand', 'stand'); G.act(u, 'id0', 'raise', 0, 6); go(u, 'call', 'fold', 'fold'); assert.equal(u.seats[0].back, 4); assert.equal(u.seats[0].gold, 4); assert.equal(u.seats[1].win, 8); assert.deepEqual(u.ko, []);
+});
+test('an all-in player still hits and stands; nobody left to bet goes straight on; no gold is a K.O.', () => {
+  const s = hands(game(), ['2S', '3S'], ['KH', 'QH'], ['KD', '8D'], ['KC', '7C']); s.round = 2; s.deck.push('4C', '5C'); go(s, 'hit', 'stand', 'stand', 'stand');
+  G.act(s, 'id0', 'raise', 0, 4); go(s, 'call', 'fold', 'fold'); assert.equal(s.phase, 'turn'); assert.deepEqual(s.todo, [0]); go(s, 'hit'); assert.equal(s.phase, 'turn', 'no bets left'); go(s, 'stand');
+  assert.deepEqual(s.ko, ['P0']); assert.equal(s.seats[1].kos, 1); G.join(s, 'id0', 'P0'); assert.equal(s.queue.length, 1, 'a knocked-out guest can queue again');
 });
 test('belt: won, defended, lost', () => {
   const s = game(); const win = i => { s.phase = 'reveal'; s.seats.forEach((p, j) => p.out = j !== i); G.advance(s, s.deadline = 1, zero); };
@@ -80,7 +93,7 @@ test('illegal input is refused', () => {
 test('hit or stand is never timed; betting is, and two misses mark a guest away', () => {
   const s = hands(game(1), ['5S', '6S'], ['KH', '9H'], ['KD', '9D'], ['KC', '9C']), p = s.seats[0];
   assert.equal(G.advance(s, 1e15, zero), false); assert.equal(s.todo[0], 0);
-  p.stand = true; s.phase = 'bet'; s.todo = [0, 1, 2, 3]; s.deadline = 100; s.cap = 1; for (const o of s.seats) o.paid = 0;
+  p.stand = true; s.phase = 'bet'; s.todo = [0, 1, 2, 3]; s.deadline = 100; for (const o of s.seats) o.paid = 0;
   G.advance(s, 100, zero); assert.equal(p.misses, 1); assert.equal(p.away, false);
   s.phase = 'bet'; s.todo = [0, 1]; s.deadline = 100; G.advance(s, 100, zero); assert.equal(p.away, true); G.back(s, 'id0', 0); assert.equal(p.away, false);
 });
@@ -100,7 +113,7 @@ test('1000 random games end, and gold is never created or lost', () => {
     const s = game(1 + g % 4); let steps = 0, t = 8000;
     while (s.phase !== 'over') {
       const p = s.seats[s.todo[0]];
-      if (p?.id && randomInt(6)) { try { G.act(s, p.id, ['hit', 'stand', 'check', 'call', 'raise', 'fold'][randomInt(6)], t); } catch (e) { assert.match(e.message, /cannot/); } }
+      if (p?.id && randomInt(6)) { try { G.act(s, p.id, ['hit', 'stand', 'check', 'call', 'raise', 'fold'][randomInt(6)], t, s.phase === 'bet' ? 1 + randomInt(6) : 0); } catch (e) { assert.match(e.message, /cannot/); } }
       else if (s.seats.some(p => s.phase === 'pick' && !p.out && !p.ready)) {
         const q = s.seats.find(p => !p.out && !p.ready);
         if (!randomInt(20)) G.skip(s, t, randomInt); else if (q.cards.length) G.pick(s, q.id, 'show', randomInt(2)); else G.pick(s, q.id, 'take', [randomInt(2), 2 + randomInt(2)]);

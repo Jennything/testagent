@@ -2,7 +2,7 @@ import { room } from './art.js';
 import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, choosing, status, goldMoves, confetti, countdown, tick, state, shown, worth, FACES, RULES, Table, ROOM, awake } from './common.js';
 
 const app = $('app'), code = ROOM;
-let saved = {}, table, sigNow = '', turnKey = '', sending = false, chosen = [], drawing = '', showRules = false;
+let saved = {}, table, sigNow = '', turnKey = '', sending = false, chosen = [], drawing = '', stake = 1, stakeKey = '', sure = false, showRules = false;
 try { saved = JSON.parse(localStorage.getItem('blackjack') || '{}'); } catch {}
 const save = o => { Object.assign(saved, o); try { localStorage.setItem('blackjack', JSON.stringify(saved)); } catch {} };
 
@@ -55,7 +55,7 @@ function waiting(v) {
     rulesLink(), leaveLink()];
 }
 // A betting choice: what it does, its poker name, and why you would pick it.
-const opt = (ko, name, why, en, op, cls = '', n = 0) => el('button', { class: 'opt ' + cls, onclick: () => send({ op }) }, el('span', { class: 'top' }, el('b', {}, ko), el('span', {}, n ? bars(n) : null, px(name))), el('small', {}, why), el('small', {}, en));
+const opt = (ko, name, why, en, op, cls = '', n = 0) => el('button', { class: 'opt ' + cls, onclick: () => send(typeof op === 'string' ? { op } : op) }, el('span', { class: 'top' }, el('b', {}, ko), el('span', {}, n ? n > 4 ? el('span', { class: 'bars' }, icon('gold'), px('x' + n)) : bars(n) : null, px(name))), el('small', {}, why), el('small', {}, en));
 // A card you can tap.
 const tap = (c, key, label, on, f) => el('button', { class: 'tap' + (on ? ' on' : ''), 'aria-label': label, onclick: f }, cards([c], key));
 // Which choice this phone still owes at the start of a round.
@@ -79,16 +79,26 @@ function game(v) {
   else if (p.away) { note = both('자리 비움. 봇이 대신 플레이 중입니다.', 'You were away. A bot is playing for you.'); acts = [btn("I'M BACK", '다시 플레이', { op: 'back' }, 'wide')]; }
   else if (mine && v.phase === 'turn') acts = [btn('HIT', '한 장 더 받기', () => { drawing = turnId; redraw(); }), btn('STAND', '멈추기', { op: 'stand' }, 'w')];
   else if (mine) {
-    const due = v.bet - p.paid, up = v.bet + 1 - p.paid;
-    acts = [due ? opt(`${due}개 걸고 이어가기`, 'CALL', '승부를 계속해요. 이기면 판돈을 가져가요.', 'Stay in. Win and the pot is yours.', 'call', '', due)
+    // stake: bars on top of the current bet. It starts at one again for every decision.
+    const due = v.bet - p.paid, room = p.max - v.bet, key = `${v.round}/${v.bet}/${v.pot}`;
+    if (key !== stakeKey) { stakeKey = key; stake = 1; sure = false; }
+    const pays = due + stake, last = due >= p.gold, set = n => () => { stake = Math.max(1, Math.min(room, n)); sure = false; redraw(); };
+    const allIn = () => { if (!sure) { sure = true; redraw(); } else { sure = false; send(due >= p.gold ? { op: 'call' } : { op: 'raise', n: room }); } };
+    const all = room > 0 && p.max === p.paid + p.gold && v.round > 1;
+    acts = [due ? last ? opt(`올인 ${p.gold}개`, 'ALL IN', '남은 골드바 전부. 낸 만큼만 딸 수 있어요.', 'All you have. You win only what you match.', 'call', '', p.gold)
+      : opt(`${due}개 걸고 이어가기`, 'CALL', '승부를 계속해요. 이기면 판돈을 가져가요.', 'Stay in. Win and the pot is yours.', 'call', '', due)
       : opt('안 걸고 이어가기', 'CHECK', '골드바를 더 내지 않고 계속해요.', 'Stay in for free.', 'check'),
-    v.bet < v.cap && opt(`${up}개 걸고 판 키우기`, 'RAISE', '패가 좋거나 겁줄 때! 상대도 걸어야 해요.', 'Good hand or bluff. Others pay or fold.', 'raise', 'y', up),
-    due ? opt('이번 판 포기하기', 'FOLD', '더는 안 잃어요. 건 골드바는 못 돌려받아요.', 'Lose no more, but leave what you paid.', 'fold', 'w') : null];
+    room > 0 && el('div', { class: 'raise' }, room > 1 && el('button', { class: 'w step', 'aria-label': 'Less', disabled: stake <= 1, onclick: set(stake - 1) }, '-'),
+      opt(`${pays}개 걸고 판 키우기`, room > 1 ? '' : 'RAISE', room > 1 ? `레이즈. 최대 ${due + room}개` : '상대도 걸거나 포기해야 해요.', room > 1 ? `RAISE. Pick up to ${due + room}.` : 'Others pay or fold.', { op: 'raise', n: stake }, 'y'),
+      room > 1 && el('button', { class: 'w step', 'aria-label': 'More', disabled: stake >= room, onclick: set(stake + 1) }, '+')),
+    (all || due > 0) && el('div', { class: 'pair' + (all && due ? ' two' : '') },
+      all && el('button', { class: 'opt hot', onclick: allIn }, el('span', { class: 'top' }, el('b', {}, sure ? '한 번 더!' : `올인 ${p.gold}개`)), el('small', {}, sure ? '누르면 전부 걸어요' : 'ALL IN. 전부 걸기')),
+      due ? el('button', { class: 'opt w', onclick: () => send({ op: 'fold' }) }, el('span', { class: 'top' }, el('b', {}, '포기'), px('FOLD')), el('small', {}, '건 골드바는 잃어요')) : null)];
   }
   if (v.phase === 'reveal') acts.unshift(el('p', { class: 'wide next' }, '다음까지 \u00b7 Next in ', countdown(v)));
   const others = [1, 2, 3].map(k => (me + k) % 4);
   return [
-    el('section', { class: 'others', 'aria-label': 'Other players' }, others.map(i => { const o = v.seats[i], s = state(v, i); return el('div', { class: choosing(v).includes(i) ? 'on' : v.phase === 'reveal' && o.win ? 'won' : o.out || o.bust || o.fold ? 'off' : '' }, bear(i, true), el('span', { class: 'nm' }, o.name, isChamp(v, o) && icon('belt')), el('div', { class: 'mini', 'data-seat': i }, o.cards.length ? cards(o.cards, `${v.round}p${i}`) : null), el('div', { class: 'sum' }, o.out ? null : el('span', { class: 'bars' }, icon('gold'), px(o.gold)), el('b', {}, o.out || o.bust || o.fold ? s[0] : String(shown(o)).replaceAll(' ', ''))), v.phase !== 'reveal' && !(mine && v.phase === 'bet') && !p.out && el('span', { class: choosing(v).includes(i) ? 'busy' : 'busy idle' }, '선택 중')); })),
+    el('section', { class: 'others', 'aria-label': 'Other players' }, others.map(i => { const o = v.seats[i], s = state(v, i); return el('div', { class: choosing(v).includes(i) ? 'on' : v.phase === 'reveal' && o.win ? 'won' : o.out || o.bust || o.fold ? 'off' : '' }, bear(i, true), el('span', { class: 'nm' }, o.name, isChamp(v, o) && icon('belt')), el('div', { class: 'mini', 'data-seat': i }, o.cards.length ? cards(o.cards, `${v.round}p${i}`) : null), el('div', { class: 'sum' }, o.out ? null : el('span', { class: 'bars' }, icon('gold'), px(o.gold)), el('b', {}, o.out || o.bust || o.fold || s?.[0] === 'ALL IN' && v.phase === 'bet' ? s[0] : String(shown(o)).replaceAll(' ', ''))), v.phase !== 'reveal' && !(mine && v.phase === 'bet') && !p.out && el('span', { class: choosing(v).includes(i) ? 'busy' : 'busy idle' }, '선택 중')); })),
     el('div', { class: 'potbar', role: 'status' }, el('div', {}, mine || owe ? [el('em', {}, '내 차례'), 'YOUR TURN'] : [el('em', {}, status(v)[0]), status(v)[1]]), el('span', { id: 'pot' }, v.phase === 'reveal' ? null : '판돈 Pot ', icon('gold'), px(' x' + (v.phase === 'reveal' ? v.pot + v.seats.reduce((n, o) => n + o.win, 0) : v.pot)))),
     owe ? el('section', { class: 'me', 'aria-label': 'Pick your cards' }, choose(v, p, pts)) : el('section', { class: 'me' + (mine && v.phase === 'bet' && !p.away ? ' bet' : ''), 'aria-label': 'Your hand' },
       v.phase === 'reveal' && v.ko.includes(p.name) ? el('p', { class: 'px ko-text' }, 'K.O.!') : null,
