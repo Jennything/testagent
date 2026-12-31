@@ -1,7 +1,7 @@
 import { room } from './art.js';
 import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, state, shown, RULES, Table, awake } from './common.js';
 
-const app = $('app'); let table, link, view, lost = '', rules = false, qrArt;
+const app = $('app'); let table, link, view, lost = '', rules = false, pinned = false, qrArt;
 function makeQr() {
   const q = qrcode(0, 'M'); q.addData(link); q.make();
   const n = q.getModuleCount(), c = document.createElement('canvas'), g = c.getContext('2d');
@@ -13,10 +13,11 @@ const qr = () => el('img', { class: 'qr', src: qrArt, alt: `QR code for ${link}`
 const bar = (ko, en) => el('div', { class: 'bar', role: 'status' }, lost ? lost : [el('em', {}, ko), el('span', {}, en)]);
 const joinBox = v => el('div', { class: 'join' }, el('p', {}, v.queue.length ? ['다음 게임 \u00b7 Next', el('br'), v.queue.slice(0, 3).join(', ') + (v.queue.length > 3 ? ` +${v.queue.length - 3}` : '')] : ['다음 게임 참가', el('br'), 'Join next game']), qr());
 
-function lobby(v) {
-  if (rules && !v.startAt) return [el('h1', { class: 'title' }, 'HOW TO PLAY ', el('span', { class: 'ko' }, '게임 방법')),
+const howTo = foot => [el('h1', { class: 'title' }, 'HOW TO PLAY ', el('span', { class: 'ko' }, '게임 방법')),
     el('div', { class: 'steps' }, RULES.map(([pic, t, ko, en], i) => el('div', {}, el('div', { class: 'pic' }, pic()), px(`${i + 1} ${t}`), el('b', {}, ko), el('p', {}, en)))),
-    bar('휴대폰으로 스캔하면 바로 참가', 'The QR code is coming right back')];
+    foot];
+function lobby(v) {
+  if (rules && !v.startAt) return howTo(bar('휴대폰으로 스캔하면 바로 참가', 'The QR code is coming right back'));
   const names = v.queue.slice(0, 4), extra = v.queue.length - 4;
   return [el('h1', { class: 'title' }, 'LAST BEAR STANDING'),
     el('section', { class: 'scan box' }, qr(), '스캔해서 참가 ', el('br'), 'Scan to play', el('small', {}, `CODE ${v.code}`)),
@@ -51,7 +52,12 @@ function over(v) {
     el('section', { class: 'final box' }, el('ol', {}, rank.map(p => el('li', {}, bear(p.i, true), el('span', { class: 'n' }, p.name), p.kos ? px(p.kos + 'KO') : null, p.gold ? bars(p.gold) : el('span', { class: 'chip bad' }, 'K.O.'))))),
     el('section', { class: 'after' }, champion(v), el('h2', {}, 'LEADERBOARD', el('span', {}, '우승 W \u00b7 KO')), board(v.board, 4), joinBox(v)), bar(v.say.ko, v.say.en)];
 }
-function render(v) { view = v; app.replaceChildren(...(v.phase === 'lobby' ? lobby : v.phase === 'over' ? over : game)(v)); tick(); }
+// The rules button keeps the rules up until it is pressed again or a new game is dealt.
+function pin(on) { pinned = on; $('rules').textContent = on ? '룰 닫기 Close' : '룰 설명 Rules'; }
+function render(v) {
+  if (pinned && view?.phase === 'lobby' && v.phase !== 'lobby') pin(false);
+  view = v; app.replaceChildren(...(pinned ? () => howTo(bar(v.say.ko, v.say.en)) : v.phase === 'lobby' ? lobby : v.phase === 'over' ? over : game)(v)); tick();
+}
 function tick() {
   if (!table) return;
   for (const i of document.querySelectorAll('[data-at]')) i.style.width = Math.min(100, table.left(+i.dataset.at) / +i.dataset.total * 100) + '%';
@@ -86,8 +92,8 @@ async function open(fresh) {
   });
   table.run(800, 1500); awake();
 }
-$('new').onclick = () => { if (confirm('새 테이블을 열까요? 리더보드와 벨트가 초기화되고, 게스트는 새 QR을 스캔해야 합니다.\nOpen a new table? The leaderboard and belt start over.')) open(true).catch(fail); };
-$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+$('new').onclick = () => { if (confirm('초기화할까요? 진행 중인 게임, 리더보드, 벨트가 사라지고 게스트는 새 QR을 스캔해야 합니다.\nReset? The game, leaderboard and belt start over with a new QR code.')) open(true).catch(fail); };
+$('rules').onclick = () => { if (view) { pin(!pinned); render(view); } };
 let mouse; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouse); mouse = setTimeout(() => document.body.classList.remove('mouse'), 2500); });
 function fail() { app.replaceChildren(bar('연결할 수 없습니다. 다시 시도 중', 'Could not reach the table. Retrying...')); setTimeout(() => open().catch(fail), 3000); }
 
