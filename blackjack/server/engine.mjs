@@ -1,7 +1,7 @@
 // Survival blackjack: guests play each other for gold bars. Pure: the clock and the random source are passed in.
 export const SEATS = 4, GOLD = 5, ROUNDS = 10, OFFER = 4, DRAW = 3; // pick 2 of OFFER to start, 1 of DRAW to hit
 const DODGE = 80; // how often, in percent, a bot passes over a card that would give it 21
-const T = { deal: 2600, bot: 1400, turn: 15000, reveal: 7000, over: 20000 };
+const T = { deal: 2600, bot: 1400, turn: 30000, reveal: 7000, over: 20000 };
 const BOTS = [['Pixel', 'careful'], ['Mochi', 'steady'], ['Disco', 'wild'], ['Neon', 'steady']];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 

@@ -42,7 +42,7 @@ function game(v) {
         el('div', { class: 'who' }, bear(i, true), el('div', {}, el('strong', {}, el('span', {}, p.name)), el('div', { class: 'own' }, p.gold ? bars(p.gold) : '\u00a0', isChamp(v, p) && icon('belt')))),
         cards(p.cards, `${v.round}s${i}`),
         el('div', { class: 'foot' }, px(shown(p)), st && el('span', { class: 'chip ' + st[1] }, st[0])),
-        v.turn === i && v.phase === 'bet' && !p.bot && !p.away && el('div', { class: 'time' }, el('i', { 'data-at': v.deadline, 'data-total': 15000 })));
+        v.turn === i && v.phase === 'bet' && !p.bot && !p.away && el('div', { class: 'time' }, el('i', { 'data-at': v.deadline, 'data-total': 30000 })));
     })), bar(...status(v))];
 }
 function over(v) {
