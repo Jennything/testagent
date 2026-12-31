@@ -1,4 +1,4 @@
-import { bar, canvas, compose, teddy, mug, LAYOUTS } from './art.js';
+import { bar, plain, canvas, compose, teddy, mug, LAYOUTS, SKIN } from './art.js';
 
 const $ = id => document.getElementById(id);
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -15,15 +15,19 @@ function home() { run++; deadline = 0; file = taken = null; show('home'); }
 
 /* ---------- attract screen ---------- */
 const barC = $('bar'), barG = barC.getContext('2d');
-let lastFrame = 0;
+let lastFrame = 0, lastKey;
 function draw(now) {
   requestAnimationFrame(draw);
-  if (document.body.dataset.screen !== 'home' || now - lastFrame < 100) return;
+  const screen = document.body.dataset.screen;
+  if (now - lastFrame < 100) return;
   lastFrame = now;
   const s = Math.max(2, Math.floor(Math.min(innerWidth / 130, innerHeight / 150)));
   const w = Math.ceil(innerWidth / s), h = Math.ceil(innerHeight / s);
+  const key = `${screen === 'home'} ${w} ${h}`, changed = key !== lastKey;
+  lastKey = key;
   if (barC.width !== w || barC.height !== h) { barC.width = w; barC.height = h; }
-  bar(barG, w, h, now / 1000);
+  if (screen === 'home') bar(barG, w, h, now / 1000);
+  else if (changed) plain(barG, w, h);
 }
 
 /* ---------- camera ---------- */
@@ -82,7 +86,7 @@ async function shoot() {
   try { audio ??= new AudioContext(); audio.resume(); } catch {}
   const [, , cw, ch] = LAYOUTS[cfg.layout].cells[0];
   $('stage').style.setProperty('--ar', cw / ch);
-  $('count').textContent = ''; $('cue').textContent = 'Get ready'; paint('mug', mug(0)); paint('peek', teddy({ level: 0 }));
+  $('count').textContent = ''; $('cue').textContent = 'Get ready'; paint('mug', mug(SKIN.silver, 0)); paint('peek', teddy(SKIN.silver, { level: 0 }));
   show('shoot');
   try {
     await openCamera();
@@ -101,15 +105,15 @@ async function shoot() {
       if (!live()) throw new Error('The camera was interrupted. Tap to start again.');
       shots.push(grab()); beep(880, 0.25);
       $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on');
-      paint('mug', mug(i + 1)); paint('peek', teddy({ sip: true, level: i + 1 }));
+      paint('mug', mug(SKIN.silver, i + 1)); paint('peek', teddy(SKIN.silver, { sip: true, level: i + 1 }));
       await wait(800);
-      paint('peek', teddy({ level: i + 1 }));
+      paint('peek', teddy(SKIN.silver, { level: i + 1 }));
     }
     if (off()) return;
     $('cue').textContent = 'Pouring your photo...';
     await wait(30);
     taken = shots;
-    await render('green');
+    await render('silver');
     if (off()) return;
     show('result'); touch();
   } catch (e) {
