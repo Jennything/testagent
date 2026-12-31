@@ -7,11 +7,11 @@ const cfg = { layout: 'grid', count: '3', idle: '60' };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('booth') || '{}')); } catch {}
 
 let run = 0;          // bumped to cancel whatever sequence is in flight
-let stream, file, busy = false, deadline = 0, audio;
+let stream, file, taken, busy = false, deadline = 0, audio;
 const urls = {};
 
 function show(name) { document.body.dataset.screen = name; }
-function home() { run++; deadline = 0; file = null; show('home'); }
+function home() { run++; deadline = 0; file = taken = null; show('home'); }
 
 /* ---------- attract screen ---------- */
 const barC = $('bar'), barG = barC.getContext('2d');
@@ -65,6 +65,17 @@ function paint(id, sprite) { const g = $(id).getContext('2d'); g.clearRect(0, 0,
 function toBlob(c) { return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('Could not save the photo.')), 'image/jpeg', 0.92)); }
 function setImage(id, blob) { if (urls[id]) URL.revokeObjectURL(urls[id]); $(id).src = urls[id] = URL.createObjectURL(blob); return $(id).decode(); }
 
+// Builds the finished files now, not on tap: Safari only opens the share sheet directly from a touch.
+async function render(theme) {
+  const me = run, art = compose(taken, cfg.layout, theme), print = sheet(art, cfg.layout);
+  const blob = await toBlob(art), sheetBlob = print === art ? blob : await toBlob(print);
+  if (me !== run) return;
+  await Promise.all([setImage('photo', blob), setImage('sheet', sheetBlob)]);
+  if (me !== run) return;
+  file = new File([blob], `teddy-booth-${theme}-${Date.now()}.jpg`, { type: 'image/jpeg' });
+  for (const b of $('themes').children) b.setAttribute('aria-pressed', b.dataset.theme === theme);
+}
+
 async function shoot() {
   const me = ++run, off = () => me !== run;
   deadline = 0;
@@ -97,12 +108,9 @@ async function shoot() {
     if (off()) return;
     $('cue').textContent = 'Pouring your photo...';
     await wait(30);
-    const art = compose(shots, cfg.layout), print = sheet(art, cfg.layout);
-    const blob = await toBlob(art), sheetBlob = print === art ? blob : await toBlob(print);
-    await Promise.all([setImage('photo', blob), setImage('sheet', sheetBlob)]);
+    taken = shots;
+    await render('green');
     if (off()) return;
-    // Built now, not on tap: Safari only opens the share sheet directly from a touch.
-    file = new File([blob], `teddy-booth-${Date.now()}.jpg`, { type: 'image/jpeg' });
     show('result'); touch();
   } catch (e) {
     if (off()) return;
@@ -122,6 +130,16 @@ setInterval(() => {
   if (s <= 0) home();
 }, 250);
 $('result').addEventListener('pointerdown', touch);
+
+$('themes').onclick = async e => {
+  const theme = e.target.closest('button')?.dataset.theme;
+  if (!theme || busy) return;
+  const controls = $('actions').querySelectorAll('button');
+  busy = true; controls.forEach(b => b.disabled = true);
+  try { await wait(30); await render(theme); }
+  catch { $('left').textContent = 'Could not change the color. Please try again.'; }
+  finally { busy = false; controls.forEach(b => b.disabled = false); touch(); }
+};
 
 $('share').onclick = async () => {
   if (busy || !file) return;

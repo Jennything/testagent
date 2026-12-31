@@ -44,12 +44,16 @@ button:focus-visible { outline: 4px solid var(--foam); outline-offset: 8px; }
 #photo { max-height: calc(100dvh - 80px); max-width: 55vw; box-shadow: 0 0 0 var(--u) var(--ink); -webkit-touch-callout: default; animation: drop .4s steps(6); }
 @keyframes drop { from { transform: translateY(-60px); opacity: 0; } }
 #actions { display: flex; flex-direction: column; gap: 18px; width: 320px; }
+#themes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+#themes button { padding: 12px 8px; background: #0f3d33; color: var(--foam); box-shadow: 0 0 0 var(--u) var(--ink); }
+#themes [data-theme=pink] { background: #ffb9c4; color: #5a1a22; }
+#themes [aria-pressed=true] { box-shadow: 0 0 0 var(--u) var(--gold); }
 #left { font-size: 24px; text-align: center; min-height: 36px; }
 @media (orientation: portrait) {
   #result { flex-direction: column; gap: 32px; }
-  #photo { max-height: 66dvh; max-width: 88vw; }
+  #photo { max-height: 61dvh; max-width: 88vw; }
   #actions { width: min(620px, 100%); display: grid; grid-template-columns: 1fr 1fr; }
-  #actions h2 { display: none; } #left { grid-column: 1/-1; }
+  #actions h2 { display: none; } #left, #themes { grid-column: 1/-1; }
 }
 #error { flex-direction: column; align-items: center; justify-content: center; gap: 24px; text-align: center; }
 #error p { max-width: 24em; }

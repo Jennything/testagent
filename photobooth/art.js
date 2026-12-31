@@ -99,9 +99,9 @@ export function text(g, str, x, y, { size = 8, font = 'Press Start 2P', color = 
 }
 
 function star(g, x, y, c = C.gold) { rect(g, c, x, y - 2, 1, 5); rect(g, c, x - 2, y, 5, 1); }
-export function wall(g, w, h) {
-  rect(g, C.green, 0, 0, w, h);
-  g.fillStyle = C.leaf;
+export function wall(g, w, h, bg = C.green, dot = C.leaf) {
+  rect(g, bg, 0, 0, w, h);
+  g.fillStyle = dot;
   for (let y = 0; y < h; y += 8) for (let x = (y / 8) % 2 ? 4 : 0; x < w; x += 8) g.fillRect(x, y, 1, 1);
 }
 
@@ -111,38 +111,45 @@ export const LAYOUTS = {
   strip: { w: 100, h: 300, cells: [0, 1, 2, 3].map(i => [6, 6 + i * 51, 88, 48]) },
 };
 
-function frame(layout) {
+// Frame colours the guest can pick from.
+export const THEMES = {
+  green: { bg: C.green, dot: C.leaf, border: C.gold, title: C.gold, shadow: C.red, text: C.foam, star: C.gold, star2: C.pink },
+  pink: { bg: '#ffb9c4', dot: '#ffd9dd', border: C.foam, title: '#d3203c', shadow: C.foam, text: '#5a1a22', star: '#d3203c', star2: C.foam },
+};
+
+function frame(layout, theme) {
+  const T = THEMES[theme];
   const L = LAYOUTS[layout], [c, g] = canvas(L.w, L.h);
-  wall(g, L.w, L.h);
+  wall(g, L.w, L.h, T.bg, T.dot);
   for (const [x, y, w, h] of L.cells) {
-    rect(g, C.gold, x - 1, y + 1, w + 2, h - 2); rect(g, C.gold, x + 1, y - 1, w - 2, h + 2);
+    rect(g, T.border, x - 1, y + 1, w + 2, h - 2); rect(g, T.border, x + 1, y - 1, w - 2, h + 2);
     g.clearRect(x, y + 2, w, h - 4); g.clearRect(x + 2, y, w - 4, h); g.clearRect(x + 1, y + 1, w - 2, h - 2);
   }
   const year = String(new Date(Date.now() + 45 * 864e5).getFullYear()); // late December already prints the new year
   if (layout === 'grid') {
     rect(g, C.woodLight, 0, 289, 200, 2); rect(g, C.wood, 0, 291, 200, 9);
     g.drawImage(teddy(), 5, 218);
-    text(g, TITLE[0], 66, 226, { size: 16, shadow: C.red }); text(g, TITLE[1], 66, 244, { size: 16, shadow: C.red });
-    LINE.forEach((t, i) => text(g, t, 66, 261 + i * 12, { size: 12, font: 'Galmuri11', color: C.foam }));
-    text(g, year, 158, 230, { size: 8, color: C.foam });
-    star(g, 152, 228); star(g, 193, 227, C.pink);
+    text(g, TITLE[0], 66, 226, { size: 16, color: T.title, shadow: T.shadow }); text(g, TITLE[1], 66, 244, { size: 16, color: T.title, shadow: T.shadow });
+    LINE.forEach((t, i) => text(g, t, 66, 261 + i * 12, { size: 12, font: 'Galmuri11', color: T.text }));
+    text(g, year, 158, 230, { size: 8, color: T.text });
+    star(g, 152, 228, T.star); star(g, 193, 227, T.star2);
   } else {
     g.drawImage(teddy(), 0, 211);
     rect(g, C.woodLight, 0, 273, 100, 3); rect(g, C.wood, 0, 276, 100, 24);
-    [TITLE[0], ...TITLE[1].split(' ')].forEach((t, i) => text(g, t, 57, 214 + i * 11, { size: 8, shadow: C.red }));
-    text(g, year, 63, 258, { size: 8, color: C.foam });
+    [TITLE[0], ...TITLE[1].split(' ')].forEach((t, i) => text(g, t, 57, 214 + i * 11, { size: 8, color: T.title, shadow: T.shadow }));
+    text(g, year, 63, 258, { size: 8, color: T.text });
     LINE.forEach((t, i) => text(g, t, 50, 278 + i * 10, { size: 8, font: 'Galmuri7', color: C.foam, align: 'center' }));
   }
   return c;
 }
 
 // Photos at full resolution, pixel frame on top. k = output pixels per art pixel.
-export function compose(shots, layout, k = 12) {
+export function compose(shots, layout, theme, k = 12) {
   const L = LAYOUTS[layout], [c, g] = canvas(L.w * k, L.h * k);
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   L.cells.forEach(([x, y, w, h], i) => g.drawImage(shots[i], x * k, y * k, w * k, h * k));
   g.imageSmoothingEnabled = false;
-  g.drawImage(frame(layout), 0, 0, c.width, c.height);
+  g.drawImage(frame(layout, theme), 0, 0, c.width, c.height);
   return c;
 }
 // A 4x6 in sheet. Strips print two-up, to cut down the middle.
