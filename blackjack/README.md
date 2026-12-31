@@ -1,6 +1,6 @@
 # Last Bear Standing
 
-Survival blackjack for a party: up to four guests play each other from their phones, a projector shows the table. Bots fill empty seats, and late guests take over a bot mid-game.
+Survival blackjack for a party: up to four guests play each other from their phones, a projector shows the table. Bots fill empty seats, and guests who arrive mid-game wait in a waiting room for the next one.
 
 - `/screen` is the projector view. It opens a table and shows the QR code. Guests scan it and enter a nickname.
 - Everyone starts with 5 gold. Each round: pay in, pick two cards and show one, hit or stand in turn, bet after each lap. Closest to 21 takes the pot. No gold means K.O.; the last one standing wins the belt.

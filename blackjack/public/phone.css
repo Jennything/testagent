@@ -33,6 +33,9 @@ button.tap { width: auto; min-height: 0; padding: 0; background: none; box-shado
 .ko-text { font-size: 26px; line-height: 1.4; }
 #toast { position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); width: min(90vw, 420px); background: var(--ink); color: #fff; padding: 14px; text-align: center; z-index: 3; white-space: pre-line; } #toast:empty { display: none; }
 #down { position: fixed; inset: 0 0 auto; background: var(--ink); color: #fff; text-align: center; padding: 8px; z-index: 3; }
+/* Waiting room */
+.line { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 0; padding: 0; } .line li { padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .line .px { font-size: 12px; margin-right: 8px; } .line .mine { background: var(--cyan); }
+.now { --ic: 18px; } .now .px { font-size: 12px; }
 /* Phones with the browser bars showing: everything needed for a move fits without scrolling. */
 .mini { --cw: 32px; --room: 92px; height: 44px; margin: 4px 0; } .sum { display: flex; justify-content: center; align-items: center; gap: 12px; white-space: nowrap; } .others .sum b { margin: 0; font-size: 11px; } .others .sum .bars .px { font-size: 11px; margin-left: 2px; } .others { --ic: 12px; }
 #pot { white-space: nowrap; --ic: 24px; } .put { background: #fff3c9; padding: 2px 8px; } .stat { justify-content: center; flex-wrap: wrap; row-gap: 6px; } .stat > div { white-space: nowrap; } .opt .bars { --ic: 22px; margin-right: 8px; } .next { text-align: center; } .next .px { font-size: 20px; }

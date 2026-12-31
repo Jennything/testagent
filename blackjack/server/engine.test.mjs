@@ -64,14 +64,13 @@ test('hitting takes the chosen card and leaves the others', () => {
   const s = hands(game(), ['2S', '3S'], ['5H', '2H'], ['KD', '8D'], ['KC', '7C']); s.deck.push('4C', '5C', '6C'); const n = s.deck.length;
   for (const x of [3, -1, '1', 1.5]) assert.throws(() => G.act(s, 'id0', 'hit', 0, x)); G.act(s, 'id0', 'hit', 0, 2); assert.equal(s.seats[0].cards[2], '4C'); assert.equal(s.deck.length, n - 1); assert.deepEqual(s.deck.slice(-2), ['5C', '6C']);
 });
-test('late guests take over bots; knocked-out guests wait', () => {
-  let s = game(1); G.join(s, 'b', 'Bo'); assert.deepEqual(s.seats.map(p => p.bot), [false, false, true, true]); assert.equal(s.queue.length, 0);
-  const b = s.seats[1]; assert.equal(b.offer.length, 4); assert.equal(b.ready, false); assert.equal(b.gold, 4); assert.equal(gold(s), 20);
-  assert.equal(new Set([...s.deck, ...s.seats.flatMap(p => [...p.cards, ...p.offer])]).size, s.deck.length + s.seats.reduce((n, p) => n + p.cards.length + p.offer.length, 0), 'no card twice');
-  hands(s, ['KS', '9S'], ['KH', '8H'], ['KD', '7D'], ['KC', '6C']); G.join(s, 'c', 'Cy'); assert.equal(s.queue.length, 1, 'mid-hand: waits for the next round');
-  s.phase = 'reveal'; s.seats[0].out = true; s.seats[0].gold = 0; G.join(s, 'id0', 'P0'); G.advance(s, 1e15, zero);
-  assert.equal(s.phase, 'pick'); assert.deepEqual(s.queue.map(q => q.id), ['id0']); assert.equal(s.seats.filter(p => p.bot).length, 1); assert.ok(s.seats.some(p => p.name === 'Cy' && !p.bot && p.offer.length === 4));
-  for (const i of [1, 2, 3]) G.join(s, 'x' + i, 'X' + i); assert.equal(s.seats.filter(p => p.bot).length, 0); assert.deepEqual(s.queue.map(q => q.id), ['id0', 'x2', 'x3']);
+test('guests who arrive mid-game wait, then get the next lobby', () => {
+  const s = game(1); for (const n of ['Bo', 'Cy']) G.join(s, n, n);
+  assert.deepEqual(s.seats.map(p => p.bot), [false, true, true, true]); assert.deepEqual(s.queue.map(q => q.name), ['Bo', 'Cy']);
+  G.start(s, 'Bo', 0, zero); assert.notEqual(s.phase, 'lobby'); assert.equal(s.queue.length, 2, 'START does nothing during a game');
+  s.phase = 'reveal'; s.seats[0].out = true; s.seats[0].gold = 0; s.deadline = 0; G.advance(s, 1, zero); assert.equal(s.phase, 'over');
+  G.advance(s, 1e15, zero); assert.equal(s.phase, 'lobby'); assert.deepEqual(s.queue.map(q => q.name), ['Bo', 'Cy']);
+  G.start(s, 'Bo', 0, zero); assert.deepEqual(s.seats.filter(p => !p.bot).map(p => p.name), ['Bo', 'Cy']);
 });
 test('illegal input is refused', () => {
   const s = hands(game(), ['KS', '9S'], ['QH', '9H'], ['JD', '9D'], ['10C', '7C']);

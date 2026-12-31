@@ -27,15 +27,13 @@ const rules = () => [el('h1', {}, 'HOW TO PLAY'), el('p', { class: 'center sub' 
   RULES.map(([pic, , ko, en]) => el('div', { class: 'rule' }, el('div', {}, pic()), el('div', {}, el('b', {}, ko), el('p', {}, en)))),
   el('p', { class: 'box center' }, both(FACES[0], 'J, Q, K count 10. ' + FACES[1])),
   el('div', { class: 'btns' }, btn('GOT IT', '알겠어요', () => { showRules = false; save({ rules: 1 }); redraw(); scrollTo(0, 0); }, 'wide'))].map((n, i, a) => { if (i === a.length - 1) n.classList.add('stick'); return n; });
-// How many bots a late guest could still take over.
-const openSeats = v => v.seats.filter(p => p.bot && !p.out).length;
 function join(v) {
   const input = el('input', { id: 'name', maxlength: 10, autocomplete: 'nickname', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'go', required: true, value: saved.name || '' }), hero = bear(-1);
   hero.className = 'hero';
   return [el('h1', {}, 'LAST BEAR', el('br'), 'STANDING'), hero,
     el('form', { class: 'box', onsubmit: e => { e.preventDefault(); save({ name: input.value }); input.blur(); if (!saved.rules) showRules = true; send({ op: 'join', name: input.value }); } },
-      el('label', { for: 'name' }, '닉네임 \u00b7 Nickname'), input, el('button', {}, 'JOIN', el('small', {}, '참가하기')),
-      ['lobby', 'over'].includes(v.phase) ? null : el('p', { style: 'margin-top:14px' }, openSeats(v) > v.queue.length ? both('게임 중입니다. 봇 자리로 바로 들어갑니다.', 'A game is on. You take over a bot.') : both('게임이 진행 중입니다. 다음 게임에 참가합니다.', 'A game is on. You will join the next one.'))),
+      el('label', { for: 'name' }, '닉네임 \u00b7 Nickname'), input, el('button', {}, 'JOIN', el('small', {}, ['lobby', 'over'].includes(v.phase) ? '참가하기' : '대기실 입장')),
+      ['lobby', 'over'].includes(v.phase) ? null : el('p', { style: 'margin-top:14px' }, both('게임이 진행 중입니다. 대기실에서 다음 게임을 기다립니다.', 'A game is on. Wait in the waiting room for the next one.'))),
     rulesLink(), champion(v), leaderboard(v, saved.name)];
 }
 function lobby(v) {
@@ -47,9 +45,14 @@ function lobby(v) {
     rulesLink(), leaveLink()];
 }
 function waiting(v) {
-  const n = v.you.queue;
-  return [el('h1', {}, "YOU'RE NEXT"), el('p', { class: 'box center' }, n < openSeats(v) ? both('다음 라운드에 봇 자리로 들어갑니다. 화면을 켜 두세요.', 'You take over a bot next round. Keep this page open.') : n < 4 ? both('다음 게임에 자리가 있습니다. 화면을 켜 두세요.', 'You have a seat in the next game. Keep this page open.') : both(`대기 ${n + 1}번입니다. 한 게임에 4명씩 합니다.`, `You are number ${n + 1} in line. Four play each game.`)),
-    el('div', { class: 'potbar' }, el('div', {}, el('em', {}, v.say.ko), v.say.en), px(`R${v.round}`)), rulesLink(), leaveLink()];
+  const n = v.you.queue, done = v.phase === 'over', names = v.queue.slice(0, Math.max(8, n + 1));
+  return [el('h1', {}, 'WAITING ROOM'), el('p', { class: 'center sub' }, '대기실'),
+    el('p', { class: 'box center' }, n < 4 ? both('다음 게임에 자리가 있습니다. 화면을 켜 두세요.', 'You have a seat in the next game. Keep this page open.') : both(`대기 ${n + 1}번입니다. 한 게임에 4명씩 합니다.`, `You are number ${n + 1} in line. Four play each game.`)),
+    el('section', { class: 'box' }, el('h2', {}, 'WAITING', el('span', {}, `대기 ${v.queue.length}명`)),
+      el('ol', { class: 'line' }, names.map((x, i) => el('li', { class: i === n ? 'mine' : '' }, px(i + 1), x)))),
+    el('section', { class: 'box' }, el('h2', {}, done ? 'GAME OVER' : `ROUND ${v.round}`, el('span', {}, done ? ['곧 입장 \u00b7 Opens in ', countdown(v)] : '진행 중 \u00b7 Now playing')),
+      el('div', { class: 'seats now' }, v.seats.map((p, i) => el('div', { class: p.out ? 'open' : '' }, bear(i, true), el('span', {}, p.name), p.out ? px('K.O.') : el('span', { class: 'bars' }, icon('gold'), px(p.gold)))))),
+    rulesLink(), leaveLink()];
 }
 // A betting choice: what it does, its poker name, and why you would pick it.
 const opt = (ko, name, why, en, op, cls = '', n = 0) => el('button', { class: 'opt ' + cls, onclick: () => send({ op }) }, el('span', { class: 'top' }, el('b', {}, ko), el('span', {}, n ? bars(n) : null, px(name))), el('small', {}, why), el('small', {}, en));
@@ -118,7 +121,7 @@ function render(v) {
   let name = seated ? (v.phase === 'over' ? 'over' : 'game') : q >= 0 ? (v.phase === 'lobby' ? 'lobby' : 'waiting') : 'join';
   if (showRules && idle.includes(name)) name = 'rules';
   // Leave the nickname form alone while someone is typing in it.
-  const sig = name === 'rules' ? 'rules' : name === 'join' ? `join${['lobby', 'over'].includes(v.phase)}${JSON.stringify([v.board, v.champ, openSeats(v) > v.queue.length])}` : name + (owes(v) ? owes(v) + v.round : v.v); // others choosing must not redraw a card under a finger
+  const sig = name === 'rules' ? 'rules' : name === 'join' ? `join${['lobby', 'over'].includes(v.phase)}${JSON.stringify([v.board, v.champ])}` : name + (owes(v) ? owes(v) + v.round : v.v); // others choosing must not redraw a card under a finger
   if (owes(v) !== 'take') chosen = [];
   if (sig === sigNow || (name === 'join' && sigNow.startsWith('join') && document.activeElement?.id === 'name')) return;
   const fresh = !sigNow.startsWith(name); sigNow = sig;
