@@ -1,6 +1,7 @@
 body { font-size: 17px; line-height: 1.45; min-height: 100dvh; touch-action: manipulation; }
 #room { position: fixed; inset: 0; width: 100%; height: 100%; }
-#app { position: relative; min-height: 100dvh; max-width: 480px; margin: auto; padding: max(30px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; --ic: 26px; }
+/* The bottom 64px belong to the "Powered by Netlify" badge, which would swallow taps. */
+#app { position: relative; min-height: 100dvh; max-width: 480px; margin: auto; padding: max(30px, env(safe-area-inset-top)) 20px 68px; display: flex; flex-direction: column; gap: 14px; --ic: 26px; }
 h1 { font-size: 24px; text-align: center; margin: 6px 0; } h2 { font-size: 14px; line-height: 1.6; margin-bottom: 6px; } h2 span { font: 16px Galmuri11; color: var(--mute); margin-left: 6px; }
 .box { background: #fff; padding: 14px; } .center { text-align: center; } .sub { color: var(--mute); }
 .hero { width: 110px; height: 115px; display: block; margin: 0 auto -20px; }
@@ -16,12 +17,20 @@ form button { margin-top: 16px; }
 .seats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; font-size: 15px; } .seats .bear { width: 60px; height: 63px; } .seats .open .bear { filter: grayscale(1) opacity(.35); } .seats span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rule { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: center; --cw: 42px; --room: 92px; background: #fff; padding: 6px 12px; } .rule > :first-child { display: flex; justify-content: center; } .rule b { font-weight: 400; display: block; line-height: 1.4; } .rule p { font-size: 15px; color: #3f4555; line-height: 1.35; margin-top: 2px; }
 .others { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; --ic: 15px; } .others > div { background: #fff; padding: 6px 4px 8px; border-top: 4px solid var(--steel); font-size: 15px; line-height: 1.3; } .others .bear { width: 40px; height: 42px; } .others .on { border-color: var(--cyan); } .others .won { border-color: #ffc531; } .others .off { opacity: .45; } .others .nm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .others .bars { min-height: 16px; } .others .bars .px { font-size: 11px; } .others b { font: 12px/1.3 'Press Start 2P'; display: block; margin-top: 4px; } .others .nm .belt { width: 24px; margin-left: 3px; }
-.potbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--ink); color: #fff; padding: 9px 12px; min-height: 58px; line-height: 1.3; } .potbar em { font-style: normal; color: var(--cyan); display: block; } .potbar .px { font-size: 15px; white-space: nowrap; }
+.potbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--ink); color: #fff; padding: 9px 12px; min-height: 58px; line-height: 1.3; } .potbar em { font-style: normal; color: var(--cyan); display: block; } .potbar .px { font-size: 15px; white-space: nowrap; } .potbar > span { white-space: nowrap; }
 .me { --cw: min(118px, 15.5dvh); --room: 100%; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; min-height: 0; }
 .hand { display: flex; justify-content: center; gap: 12px; flex-wrap: nowrap; } .hand.n3 { --cw: min(98px, 14dvh); } .hand.n4 { --cw: min(76px, 13dvh); gap: 9px; } .hand.many { --cw: 56px; gap: 7px; } .hand figure { font-size: 14px; line-height: 1.3; color: var(--mute); } .hand figcaption { margin-top: 7px; } .hand .secret { color: var(--ink); } .hand .secret .card { outline: 4px solid var(--cyan); outline-offset: 3px; }
 .stat { display: flex; align-items: center; gap: 14px; text-align: left; } .stat .tot { font-size: 36px; line-height: 1.2; } .chip { font-size: 13px; }
-.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .btns .wide { grid-column: 1/-1; } .time { height: 8px; } .stick { position: sticky; bottom: 14px; }
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .btns .wide { grid-column: 1/-1; } .time { height: 8px; } .stick { position: sticky; bottom: 68px; }
 .champ { background: #fff; padding: 10px 14px; } .champ .belt { width: 64px; } .champ strong { font-size: 19px; }
 .ko-text { font-size: 26px; line-height: 1.4; }
 #toast { position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); width: min(90vw, 420px); background: var(--ink); color: #fff; padding: 14px; text-align: center; z-index: 3; white-space: pre-line; } #toast:empty { display: none; }
 #down { position: fixed; inset: 0 0 auto; background: var(--ink); color: #fff; text-align: center; padding: 8px; z-index: 3; }
+/* Phones with the browser bars showing: everything needed for a move fits without scrolling. */
+@media (max-height: 760px) {
+  #app { padding-top: 24px; gap: 10px; }
+  .others .bear { display: none; } .potbar { min-height: 50px; padding: 6px 12px; }
+  .me { --cw: min(104px, 14dvh); gap: 8px; } .hand.n3 { --cw: min(88px, 13dvh); } .hand.n4 { --cw: min(72px, 12dvh); }
+  .ko-text { font-size: 20px; }
+  .btns:has(.y.wide) { grid-template-columns: repeat(3, 1fr); gap: 9px; } .btns .y.wide { grid-column: auto; } .btns:has(.y.wide) button { font-size: 13px; }
+}

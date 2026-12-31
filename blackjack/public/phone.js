@@ -56,7 +56,7 @@ function game(v) {
   else if (mine && v.phase === 'turn') acts = [btn('HIT', '한 장 더 받기', { op: 'hit' }), btn('STAND', '멈추기', { op: 'stand' }, 'w')];
   else if (mine) {
     const due = v.bet - p.paid, up = v.bet + 1 - p.paid;
-    acts = [due ? btn(`CALL -${due}`, `골드바 ${due}개 걸고 계속`, { op: 'call' }) : btn('CHECK', '그대로 진행', { op: 'check' }), due ? btn('FOLD', '이번 판 포기', { op: 'fold' }, 'w') : null, v.bet < v.cap && btn(`RAISE -${up}`, `골드바 ${up}개 더 걸기`, { op: 'raise' }, due ? 'y wide' : 'y')];
+    acts = [due ? btn(`CALL -${due}`, `${due}개 걸고 계속`, { op: 'call' }) : btn('CHECK', '그대로 진행', { op: 'check' }), due ? btn('FOLD', '이번 판 포기', { op: 'fold' }, 'w') : null, v.bet < v.cap && btn(`RAISE -${up}`, `${up}개 더 걸기`, { op: 'raise' }, due ? 'y wide' : 'y')];
   }
   const others = [1, 2, 3].map(k => (me + k) % 4);
   return [
