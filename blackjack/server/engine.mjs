@@ -1,12 +1,13 @@
 // Survival blackjack: guests play each other for gold bars. Pure: the clock and the random source are passed in.
 export const SEATS = 4, GOLD = 5, ROUNDS = 10, OFFER = 4, DRAW = 3; // pick 2 of OFFER to start, 1 of DRAW to hit
-const T = { start: 8000, deal: 2600, bot: 1400, turn: 15000, reveal: 7000, over: 20000 };
+const DODGE = 80; // how often, in percent, a bot passes over a card that would give it 21
+const T = { deal: 2600, bot: 1400, turn: 15000, reveal: 7000, over: 20000 };
 const BOTS = [['Pixel', 'careful'], ['Mochi', 'steady'], ['Disco', 'wild'], ['Neon', 'steady']];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 
 const say = (s, ko, en) => { s.say = { ko, en }; };
 export function newTable(code) {
-  const s = { code, v: 1, phase: 'lobby', startAt: 0, queue: [], seats: [], round: 0, first: 0, pot: 0, todo: [], bet: 0, cap: 0, deadline: 0, deck: [], ko: [], board: [], champ: null };
+  const s = { code, v: 1, phase: 'lobby', queue: [], seats: [], round: 0, first: 0, pot: 0, todo: [], bet: 0, cap: 0, deadline: 0, deck: [], ko: [], board: [], champ: null };
   say(s, '스캔해서 참가하세요', 'Scan to play'); return s;
 }
 export function total(cards) {
@@ -40,16 +41,15 @@ export function join(s, id, rawName) {
 }
 export function leave(s, id, now) {
   s.queue = s.queue.filter(q => q.id !== id);
-  if (s.phase === 'lobby' && !s.queue.length) s.startAt = 0;
   const i = playing(s) ? s.seats.findIndex(p => p.id && p.id === id) : -1;
   if (i < 0) return;
   Object.assign(s.seats[i], { gone: true, away: true, id: '' });
   if (picking(s, s.seats[i])) autopick(s.seats[i], () => 0);
   if (s.todo[0] === i) s.deadline = now + T.bot;
 }
-export function start(s, id, now) {
-  if (s.phase !== 'lobby' || s.startAt || !s.queue.slice(0, SEATS).some(q => q.id === id)) return;
-  s.startAt = now + T.start; say(s, '곧 시작합니다. 마지막 입장!', 'Starting soon. Last call!');
+export function start(s, id, now, rnd) {
+  if (s.phase !== 'lobby' || !s.queue.slice(0, SEATS).some(q => q.id === id)) return;
+  startGame(s, now, rnd);
 }
 
 /* ---------- rounds ---------- */
@@ -64,7 +64,7 @@ function startGame(s, now, rnd) {
   s.seats = s.queue.splice(0, SEATS).map(q => ({ ...q, bot: false }));
   for (const [name, style] of BOTS) if (s.seats.length < SEATS) s.seats.push({ id: '', name, style, bot: true });
   for (const p of s.seats) Object.assign(p, { gold: GOLD, kos: 0, out: false, away: false, misses: 0 });
-  Object.assign(s, { round: 0, startAt: 0, pot: 0, first: rnd(SEATS) });
+  Object.assign(s, { round: 0, pot: 0, first: rnd(SEATS) });
   openRound(s, now, rnd);
 }
 function openRound(s, now, rnd) {
@@ -83,7 +83,10 @@ function ask(s, now) { s.deadline = untimed(s) ? 0 : now + (auto(s.seats[s.todo[
 const picking = (s, p) => s.phase === 'pick' && !p.out && !p.ready;
 function show(p, n) { if (!n) p.cards.reverse(); p.ready = true; }
 function autopick(p, rnd) {
-  if (!p.cards.length) p.cards = p.offer.slice(0, 2);
+  if (!p.cards.length) {
+    const [a, b, c, d] = p.offer, pairs = [[a, b], [c, d], [a, c], [b, d]];
+    p.cards = (p.bot && rnd(100) < DODGE && pairs.find(x => total(x) !== 21)) || pairs[0];
+  }
   p.offer = []; const [a, b] = p.cards.map(c => total([c]));
   show(p, rnd(100) < 70 ? +(b < a) : +(b >= a)); // mostly keeps the better card hidden
 }
@@ -172,6 +175,11 @@ export function skip(s, now, rnd) {
   if (!untimed(s)) throw err('건너뛸 차례가 아닙니다.', 'Nobody to skip.');
   s.seats[s.todo[0]].away = true; ask(s, now);
 }
+// Which of the three face-down cards an automatic player takes.
+function draw(s, p, rnd) {
+  if (!p.bot || rnd(100) >= DODGE) return 0;
+  return Math.max(0, [0, 1, 2].findIndex(n => total([...p.cards, s.deck.at(-1 - n)]) !== 21));
+}
 // Bots use their own cards and what is face up, nothing else.
 function think(s, p, rnd) {
   const mine = total(p.cards), chance = n => rnd(100) < n;
@@ -206,7 +214,7 @@ function finish(s, now) {
 
 // Moves the table on if its timer has run out. Returns true if anything changed.
 export function advance(s, now, rnd) {
-  if (s.phase === 'lobby') { if (!s.startAt || now < s.startAt) return false; startGame(s, now, rnd); return true; }
+  if (s.phase === 'lobby') return false;
   if (untimed(s) || s.seats.some(p => picking(s, p)) || now < s.deadline) return false;
   step(s, now, rnd);
   // Once every guest is out of the hand the bots finish it at once, so nobody sits and watches.
@@ -217,7 +225,7 @@ function step(s, now, rnd) {
   if (s.phase === 'pick') lap(s, now);
   else if (s.phase === 'turn' || s.phase === 'bet') {
     const i = s.todo[0], p = s.seats[i];
-    if (auto(p)) move(s, i, think(s, p, rnd), now);
+    if (auto(p)) { const op = think(s, p, rnd); move(s, i, op, now, op === 'hit' ? draw(s, p, rnd) : 0); }
     else { if (++p.misses > 1) p.away = true; move(s, i, p.paid < s.bet ? 'fold' : 'check', now); }
   } else if (s.phase === 'reveal') {
     const people = s.seats.some(p => !p.bot && !p.gone && !p.out);
@@ -230,7 +238,7 @@ function step(s, now, rnd) {
 export function view(s, id, now) {
   const seat = id ? s.seats.findIndex(p => p.id === id) : -1;
   return {
-    code: s.code, v: s.v, now, phase: s.phase, startAt: s.startAt, deadline: s.deadline, round: s.round, rounds: ROUNDS, ante: s.ante, pot: s.pot,
+    code: s.code, v: s.v, now, phase: s.phase, deadline: s.deadline, round: s.round, rounds: ROUNDS, ante: s.ante, pot: s.pot,
     turn: s.todo[0] ?? -1, bet: s.bet, cap: s.cap, show: !!s.show, ko: s.ko, say: s.say, champ: s.champ, winner: s.winner,
     seats: s.seats.map((p, i) => {
       const open = p.bust || (s.show && !p.fold && ['reveal', 'over'].includes(s.phase)), all = p.cards ?? [];

@@ -85,7 +85,7 @@ export class Table {
       if (this.stopped) return;
       if (!document.hidden) { try { await this.poll(); } catch { if (++this.fails === 3) this.onDown('offline'); } }
       const p = this.last?.phase;
-      this.timer = setTimeout(loop, document.hidden ? 1000 : p === 'over' || (p === 'lobby' && !this.last.startAt) ? idle : busy);
+      this.timer = setTimeout(loop, document.hidden ? 1000 : p === 'over' || p === 'lobby' ? idle : busy);
     };
     loop();
   }

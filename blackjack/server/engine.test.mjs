@@ -5,7 +5,7 @@ import * as G from './engine.mjs';
 import { handle } from './api.mjs';
 
 const zero = () => 0;
-function game(n = 4) { const s = G.newTable('ABCDE'); for (let i = 0; i < n; i++) G.join(s, 'id' + i, 'P' + i); G.start(s, 'id0', 0); G.advance(s, 8000, zero); return s; }
+function game(n = 4) { const s = G.newTable('ABCDE'); for (let i = 0; i < n; i++) G.join(s, 'id' + i, 'P' + i); G.start(s, 'id0', 0, zero); assert.equal(s.phase, 'pick', 'START starts at once'); return s; }
 // Sets the hands and lets seat 0 act first.
 function hands(s, ...h) { s.seats.forEach((p, i) => Object.assign(p, { cards: h[i], offer: [], ready: true })); s.first = 0; G.advance(s, s.deadline, zero); return s; }
 const go = (s, ...ops) => { for (const op of ops) { const i = s.todo[0]; G.act(s, 'id' + i, op, 9000); } };

@@ -21,10 +21,10 @@ function lobby(v) {
   return [el('h1', { class: 'title' }, 'LAST BEAR STANDING'),
     el('section', { class: 'scan box' }, qr(), '스캔해서 참가 ', el('br'), 'Scan to play', el('small', {}, `CODE ${v.code}`)),
     el('section', { class: 'side' },
-      el('h2', {}, v.startAt ? ['STARTING IN ', el('b', { 'data-count': v.startAt })] : ['PLAYERS', el('span', {}, '참가자')]),
+      el('h2', {}, ['PLAYERS', el('span', {}, '참가자')]),
       el('div', { class: 'seats' }, [0, 1, 2, 3].map(i => el('div', { class: names[i] ? '' : 'open' }, bear(i, true), el('span', {}, names[i] || '빈자리 Open')))),
       champion(v), el('h2', {}, 'LEADERBOARD', el('span', {}, '우승 W \u00b7 KO')), board(v.board, v.champ ? 6 : 8)),
-    extra > 0 ? bar(`다음 게임 대기 ${extra}명`, `${extra} waiting for the next game`) : names.length && !v.startAt ? bar('휴대폰에서 START를 누르세요', 'Press START on your phone') : bar(v.say.ko, v.say.en)];
+    extra > 0 ? bar(`다음 게임 대기 ${extra}명`, `${extra} waiting for the next game`) : names.length ? bar('휴대폰에서 START를 누르세요', 'Press START on your phone') : bar(v.say.ko, v.say.en)];
 }
 // Long names shrink to stay on one line, below the QR code.
 const wide = s => [...s].reduce((n, c) => n + (c > '\u00ff' ? 1.1 : 1), 0);
@@ -63,7 +63,6 @@ function render(v) {
 function tick() {
   if (!table) return;
   for (const i of document.querySelectorAll('[data-at]')) i.style.width = Math.min(100, table.left(+i.dataset.at) / +i.dataset.total * 100) + '%';
-  for (const i of document.querySelectorAll('[data-count]')) i.textContent = Math.ceil(table.left(+i.dataset.count) / 1000);
 }
 setInterval(tick, 100);
 

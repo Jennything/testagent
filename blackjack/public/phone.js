@@ -40,8 +40,8 @@ function lobby(v) {
   const n = v.you.queue, names = v.queue.slice(0, 4);
   if (n > 3) return [el('h1', {}, 'IN LINE'), el('p', { class: 'box center' }, both(`내 앞에 ${n - 3}명이 기다립니다. 화면을 켜 두세요.`, `${n - 3} ahead of you. Keep this page open.`)), rulesLink(), leaveLink()];
   return [el('h1', {}, "YOU'RE IN!"),
-    el('section', { class: 'box' }, el('div', { class: 'seats' }, [0, 1, 2, 3].map(i => el('div', { class: names[i] ? '' : 'open' }, bear(i, true), el('span', {}, names[i] || 'Bot')))), el('p', { class: 'center', style: 'margin-top:10px' }, both('빈자리는 봇이 채웁니다.', 'Bots fill the empty seats.'))),
-    el('div', { class: 'btns' }, v.startAt ? el('p', { class: 'wide box center' }, '곧 시작 \u00b7 Starting in ', el('b', { class: 'px', 'data-count': v.startAt })) : btn('START', '게임 시작', { op: 'start' }, 'wide')),
+    el('section', { class: 'box' }, el('div', { class: 'seats' }, [0, 1, 2, 3].map(i => el('div', { class: names[i] ? '' : 'open' }, bear(i, true), el('span', {}, names[i] || 'Bot')))), el('p', { class: 'center', style: 'margin-top:10px' }, both('같이 할 사람이 모두 들어오면 START. 빈자리는 봇이 채웁니다.', 'Press START once everyone is in. Bots fill the empty seats.'))),
+    el('div', { class: 'btns' }, btn('START', '게임 시작', { op: 'start' }, 'wide')),
     rulesLink(), leaveLink()];
 }
 function waiting(v) {
@@ -123,7 +123,6 @@ function codeForm(ko, en) {
 setInterval(() => {
   if (!table) return;
   for (const i of document.querySelectorAll('[data-at]')) i.style.width = Math.min(100, table.left(+i.dataset.at) / +i.dataset.total * 100) + '%';
-  for (const i of document.querySelectorAll('[data-count]')) i.textContent = Math.ceil(table.left(+i.dataset.count) / 1000);
 }, 100);
 
 await fonts;

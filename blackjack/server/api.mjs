@@ -33,7 +33,7 @@ export async function handle(req, store) {
     try {
       if (body.op === 'join') join(s, id, body.name);
       else if (body.op === 'leave') leave(s, id, now);
-      else if (body.op === 'start') start(s, id, now);
+      else if (body.op === 'start') start(s, id, now, randomInt);
       else if (body.op === 'back') back(s, id, now);
       else if (body.op === 'skip') skip(s, now, randomInt);
       else if (body.op === 'take' || body.op === 'show') pick(s, id, body.op, body.n);
