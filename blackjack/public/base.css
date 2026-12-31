@@ -26,3 +26,4 @@ h1 { text-shadow: var(--split); line-height: 1.35; }
 .time { background: var(--steel); } .time i { display: block; height: 100%; background: var(--ink); }
 .ko-text { text-shadow: var(--split); animation: slam .35s steps(5); } @keyframes slam { from { transform: scale(2.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+.chip.go { font-family: Galmuri11; }

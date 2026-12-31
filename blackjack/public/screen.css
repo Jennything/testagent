@@ -33,3 +33,4 @@ h2 { font-size: 1.6rem; line-height: 1.5; margin-bottom: .7rem; } h2 span { font
 .after { left: 55rem; right: 6rem; top: 12rem; --ic: 4.4rem; } .after .champ { margin-bottom: 1.4rem; } .after .join { position: static; justify-content: flex-start; text-align: left; margin-top: 1.4rem; }
 #host { position: fixed; right: 1rem; bottom: 7rem; display: flex; gap: .6rem; opacity: 0; } body.mouse #host { opacity: 1; }
 #host button { font: 1.6rem Galmuri11, monospace; padding: .6rem 1rem; background: #fff; border: .2rem solid var(--ink); color: var(--ink); }
+.chip.go { font-size: 1.8rem; line-height: 1; padding: .5rem .7rem; } .foot .px { white-space: nowrap; }

@@ -1,8 +1,8 @@
 import { room } from './art.js';
-import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, state, shown, worth, FACES, RULES, Table, awake } from './common.js';
+import { $, el, px, fonts, bear, icon, bars, cards, board, champion, isChamp, choosing, status, state, shown, worth, FACES, RULES, Table, awake } from './common.js';
 
 const app = $('app'), code = (new URLSearchParams(location.search).get('t') || '').toUpperCase();
-let saved = {}, table, sigNow = '', turnKey = '', sending = false, showRules = false;
+let saved = {}, table, sigNow = '', turnKey = '', sending = false, chosen = [], drawing = '', showRules = false;
 try { saved = JSON.parse(localStorage.getItem('blackjack') || '{}'); } catch {}
 const save = o => { Object.assign(saved, o); try { localStorage.setItem('blackjack', JSON.stringify(saved)); } catch {} };
 
@@ -11,7 +11,7 @@ function toast(m) { $('toast').textContent = m; clearTimeout(toastTimer); toastT
 const redraw = () => { sigNow = ''; if (table.last) render(table.last); };
 async function send(body) {
   if (sending) return;
-  sending = true; document.querySelectorAll('.btns button, form button').forEach(b => b.disabled = true);
+  sending = true; document.querySelectorAll('.btns button, form button, .tap').forEach(b => b.disabled = true);
   try { const r = await table.send(body); if (r.id) save({ id: r.id, code }); awake(); }
   catch (e) { toast(e.message); redraw(); }
   finally { sending = false; }
@@ -49,27 +49,44 @@ function waiting(v) {
   return [el('h1', {}, "YOU'RE NEXT"), el('p', { class: 'box center' }, n < 4 ? both('다음 게임에 자리가 있습니다. 화면을 켜 두세요.', 'You have a seat in the next game. Keep this page open.') : both(`대기 ${n + 1}번입니다. 한 게임에 4명씩 합니다.`, `You are number ${n + 1} in line. Four play each game.`)),
     el('div', { class: 'potbar' }, el('div', {}, el('em', {}, v.say.ko), v.say.en), px(`R${v.round}`)), rulesLink(), leaveLink()];
 }
+// A card you can tap.
+const tap = (c, key, label, on, f) => el('button', { class: 'tap' + (on ? ' on' : ''), 'aria-label': label, onclick: f }, cards([c], key));
+// Which choice this phone still owes at the start of a round.
+const owes = v => { const p = v.seats[v.you?.seat]; return v.phase !== 'pick' || !p || p.out || p.away || p.ready ? '' : p.cards.length ? 'show' : 'take'; };
+function choose(v, p, pts) {
+  if (owes(v) === 'take') return [el('p', { class: 'ask' }, both('카드 2장을 고르세요', 'Pick 2 cards')),
+    el('div', { class: 'hand n4' }, Array.from({ length: p.offer }, (_, i) => tap('?', `${v.round}o${i}`, `Card ${i + 1}`, chosen.includes(i), () => {
+      if (sending) return;
+      chosen = chosen.includes(i) ? chosen.filter(x => x !== i) : [...chosen, i];
+      const two = chosen; if (two.length === 2) { chosen = []; send({ op: 'take', n: two }); } else redraw();
+    }))), el('div', { class: 'stat' }, el('div', {}, '내 골드바 \u00b7 Mine', el('br'), bars(p.gold)))];
+  return [el('p', { class: 'ask' }, both('모두에게 공개할 카드를 고르세요', 'Tap the card to show everyone')),
+    el('div', { class: 'hand n2' }, p.cards.map((c, i) => el('div', { class: 'face' }, tap(c, `${v.round}w${i}`, `Show card ${i + 1}`, false, () => send({ op: 'show', n: i })), pts[i] ? px('=' + pts[i], 'pts') : null))),
+    el('p', { class: 'sub' }, both('다른 1장은 나만 봅니다', 'The other stays secret'))];
+}
 function game(v) {
   const me = v.you.seat, p = v.seats[me], pts = worth(p.cards), mine = v.turn === me, st = state(v, me), n = p.cards.length;
+  const owe = owes(v), turnId = v.round + '/' + n, draws = drawing === turnId && mine && v.phase === 'turn' && !p.away;
   let acts = [], note = null;
   if (p.out) { note = both('K.O.! 골드바를 모두 잃었습니다.', 'You are out of gold.'); acts = [v.you.queue >= 0 ? el('p', { class: 'wide box center' }, both('다음 게임에 참가합니다.', 'You are in the next game.')) : btn('REMATCH', '다음 게임 참가', { op: 'join', name: p.name }, 'wide')]; }
   else if (p.away) { note = both('자리 비움. 봇이 대신 플레이 중입니다.', 'You were away. A bot is playing for you.'); acts = [btn("I'M BACK", '다시 플레이', { op: 'back' }, 'wide')]; }
-  else if (mine && v.phase === 'turn') acts = [btn('HIT', '한 장 더 받기', { op: 'hit' }), btn('STAND', '멈추기', { op: 'stand' }, 'w')];
+  else if (mine && v.phase === 'turn') acts = [btn('HIT', '한 장 더 받기', () => { drawing = turnId; redraw(); }), btn('STAND', '멈추기', { op: 'stand' }, 'w')];
   else if (mine) {
     const due = v.bet - p.paid, up = v.bet + 1 - p.paid;
     acts = [due ? btn(`CALL -${due}`, `${due}개 걸고 계속`, { op: 'call' }) : btn('CHECK', '그대로 진행', { op: 'check' }), due ? btn('FOLD', '이번 판 포기', { op: 'fold' }, 'w') : null, v.bet < v.cap && btn(`RAISE -${up}`, `${up}개 더 걸기`, { op: 'raise' }, due ? 'y wide' : 'y')];
   }
   const others = [1, 2, 3].map(k => (me + k) % 4);
   return [
-    el('section', { class: 'others', 'aria-label': 'Other players' }, others.map(i => { const o = v.seats[i], s = state(v, i); return el('div', { class: v.turn === i ? 'on' : v.phase === 'reveal' && o.win ? 'won' : o.out || o.bust || o.fold ? 'off' : '' }, bear(i, true), el('span', { class: 'nm' }, o.name, isChamp(v, o) && icon('belt')), bars(o.gold), el('b', {}, o.out || o.bust || o.fold ? s[0] : shown(o))); })),
-    el('div', { class: 'potbar', role: 'status' }, el('div', {}, mine ? [el('em', {}, '내 차례'), 'YOUR TURN'] : [el('em', {}, v.say.ko), v.say.en]), el('span', {}, icon('gold'), px(' x' + (v.phase === 'reveal' ? v.pot + v.seats.reduce((n, o) => n + o.win, 0) : v.pot)))),
-    el('section', { class: 'me', 'aria-label': 'Your hand' },
+    el('section', { class: 'others', 'aria-label': 'Other players' }, others.map(i => { const o = v.seats[i], s = state(v, i); return el('div', { class: choosing(v).includes(i) ? 'on' : v.phase === 'reveal' && o.win ? 'won' : o.out || o.bust || o.fold ? 'off' : '' }, bear(i, true), el('span', { class: 'nm' }, o.name, isChamp(v, o) && icon('belt')), bars(o.gold), el('b', {}, o.out || o.bust || o.fold ? s[0] : shown(o)), v.phase !== 'reveal' && !p.out && el('span', { class: choosing(v).includes(i) ? 'busy' : 'busy idle' }, '선택 중')); })),
+    el('div', { class: 'potbar', role: 'status' }, el('div', {}, mine || owe ? [el('em', {}, '내 차례'), 'YOUR TURN'] : [el('em', {}, status(v)[0]), status(v)[1]]), el('span', {}, icon('gold'), px(' x' + (v.phase === 'reveal' ? v.pot + v.seats.reduce((n, o) => n + o.win, 0) : v.pot)))),
+    owe ? el('section', { class: 'me', 'aria-label': 'Pick your cards' }, choose(v, p, pts)) : el('section', { class: 'me', 'aria-label': 'Your hand' },
       v.phase === 'reveal' && v.ko.includes(p.name) ? el('p', { class: 'px ko-text' }, 'K.O.!') : null,
       n && !(p.out && v.phase !== 'reveal') ? el('div', { class: `hand ${n > 4 ? 'many' : 'n' + n}` }, p.cards.map((c, i) => el('figure', { class: i ? '' : 'secret' }, el('div', { class: 'face' }, cards([c], `${v.round}m${i}`), pts[i] ? px('=' + pts[i], 'pts') : null), el('figcaption', {}, i ? ['공개', el('br'), 'Open'] : p.open ? ['공개됨', el('br'), 'Shown'] : ['나만 봄', el('br'), 'Secret'])))) : null,
       note && el('p', {}, note),
       !p.out && el('div', { class: 'stat' }, px(p.mine, 'tot'), el('div', {}, '내 골드바 \u00b7 Mine', el('br'), bars(p.gold)), st && st[1] !== 'go' && el('span', { class: 'chip ' + st[1] }, st[0]))),
     mine && !p.away && v.phase === 'bet' && el('div', { class: 'time', 'aria-hidden': 'true' }, el('i', { 'data-at': v.deadline, 'data-total': 15000 })),
-    el('div', { class: 'btns' }, acts)];
+    draws ? el('section', { class: 'draw' }, el('p', {}, '한 장을 고르세요 \u00b7 Pick one'), el('div', { class: 'hand' }, [0, 1, 2].map(i => tap('?', `${turnId}d${i}`, `Card ${i + 1}`, false, () => { drawing = ''; send({ op: 'hit', n: i }); }))), link('취소 \u00b7 Back', () => { drawing = ''; redraw(); }))
+      : el('div', { class: 'btns' }, acts)];
 }
 function over(v) {
   const me = v.you.seat, p = v.seats[me], won = v.winner === me;
@@ -85,12 +102,13 @@ function render(v) {
   let name = seated ? (v.phase === 'over' ? 'over' : 'game') : q >= 0 ? (v.phase === 'lobby' ? 'lobby' : 'waiting') : 'join';
   if (showRules && idle.includes(name)) name = 'rules';
   // Leave the nickname form alone while someone is typing in it.
-  const sig = name === 'rules' ? 'rules' : name === 'join' ? `join${['lobby', 'over'].includes(v.phase)}${JSON.stringify([v.board, v.champ])}` : name + v.v;
+  const sig = name === 'rules' ? 'rules' : name === 'join' ? `join${['lobby', 'over'].includes(v.phase)}${JSON.stringify([v.board, v.champ])}` : name + (owes(v) ? owes(v) + v.round : v.v); // others choosing must not redraw a card under a finger
+  if (owes(v) !== 'take') chosen = [];
   if (sig === sigNow || (name === 'join' && sigNow.startsWith('join') && document.activeElement?.id === 'name')) return;
   const fresh = !sigNow.startsWith(name); sigNow = sig;
   app.replaceChildren(...{ rules, join, lobby, waiting, game, over }[name](v).flat().filter(Boolean));
   if (fresh) scrollTo(0, 0);
-  const tk = name === 'game' && v.turn === seat ? `${v.round}${v.phase}${v.v}` : '';
+  const tk = name === 'game' && (v.turn === seat || owes(v)) ? `${v.round}${v.phase}${v.v}` : '';
   if (tk && !turnKey) navigator.vibrate?.(120);
   turnKey = tk;
 }
